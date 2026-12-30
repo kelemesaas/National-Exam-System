@@ -1,0 +1,2423 @@
+<!DOCTYPE html>
+<html>
+<head>
+ <script>
+  // የApps Script ስራዎችን በሙሉ በVS Code / Browser ላይ 100% እንዲሰሩ የሚያደርግ ኮድ
+  const TEACHER_PASSCODE = "Ess@2026#Admin"; // የመምህር የይለፍ ቃል (እዚህ መቀየር ትችላለህ)
+
+  // መረጃዎችን በብራውዘር ውስጥ የሚያስቀምጥ ዳታቤዝ (localStorage)
+  const LocalDB = {
+    getExam: () => JSON.parse(localStorage.getItem('ACTIVE_EXAM_JSON') || 'null'),
+    saveExam: (examObj) => {
+      localStorage.setItem('ACTIVE_EXAM_JSON', JSON.stringify(examObj));
+      return { status: 'success', message: 'ፈተናው በተሳካ ሁኔታ ተጭኗል!' };
+    },
+    getResults: () => JSON.parse(localStorage.getItem('EXAM_RESULTS_LIST') || '[]'),
+    saveResult: (resObj) => {
+      let list = LocalDB.getResults();
+      list.unshift(resObj);
+      localStorage.setItem('EXAM_RESULTS_LIST', JSON.stringify(list));
+      return { status: 'success' };
+    }
+  };
+
+  // google.script.run የሚሉትን ጥሪዎች በሙሉ ተቀብሎ በVS Code የሚያስፈጽም
+  window.google = {
+    script: {
+      run: new Proxy({}, {
+        get: function(_, prop) {
+          if (prop === 'withSuccessHandler') {
+            return function(successCb) {
+              return new Proxy({}, {
+                get: function(_, fnName) {
+                  return function(...args) {
+                    setTimeout(() => {
+                      let result = handleBackendCall(fnName, args);
+                      if (successCb) successCb(result);
+                    }, 100);
+                  };
+                }
+              });
+            };
+          }
+          if (prop === 'withFailureHandler') {
+            return function() { return window.google.script.run; };
+          }
+          return function(...args) {
+            handleBackendCall(prop, args);
+          };
+        }
+      })
+    }
+  };
+
+  // የCode.gs ፈንክሽኖችን በሙሉ የሚተካ
+    function handleBackendCall(fnName, args) {
+    // 0. ገጹ ሲከፈት (loadPortal)
+    if (fnName === 'loadPortal') {
+      const exam = LocalDB.getExam();
+      if (!exam) {
+        return {
+          status: 'OPEN',
+          exam: {
+            title: 'Information Technology (ICT) - Mid / Final Exam',
+            teacher: 'Amanu Mekonen',
+            duration: 45,
+            instructions: 'Please read all questions carefully before answering.',
+            questions: []
+          }
+        };
+      }
+      return { status: 'OPEN', exam: exam };
+    }
+
+    // 1. የመምህር የይለፍ ቃል ማረጋገጫ
+    if (fnName === 'verifyTeacherPasscode') {
+      return args[0] === TEACHER_PASSCODE;
+    }
+
+    // 2. ፈተና መጫኛ (Upload Exam)
+    if (fnName === 'saveExamData' || fnName === 'uploadExam' || fnName === 'publishExam' || fnName === 'saveUploadedExam') {
+      if (args[1] && args[1] !== TEACHER_PASSCODE) {
+        return { error: 'የተሳሳተ የመምህር የይለፍ ቃል!' };
+      }
+      return LocalDB.saveExam(args[0]);
+    }
+
+    // 3. የተማሪ መልስ ማረሚያ እና ውጤት መመዝገቢያ (submitStudentExam)
+    if (fnName === 'submitStudentExam') {
+      const info = args[0] || {};
+      const ans = args[1] || {};
+      const exam = LocalDB.getExam();
+      let score = 0;
+      const questions = (exam && exam.questions) ? exam.questions : [];
+
+      questions.forEach((q, idx) => {
+        const uAns = String(ans[idx] || '').trim().toUpperCase().charAt(0);
+        const cAns = String(q.answer || q.correct || q.correctAnswer || '').trim().toUpperCase().charAt(0);
+        if (uAns && uAns === cAns) score++;
+      });
+
+      const total = questions.length;
+      const percent = total > 0 ? Math.round((score / total) * 100) : 0;
+      const record = {
+        timestamp: new Date().toLocaleString(),
+        school: 'Emdibir Secondary School',
+        subject: (exam && exam.subject) ? exam.subject : 'ICT',
+        grade: info.grade || '-',
+        name: info.name || 'Student',
+        gender: info.gender || '-',
+        rollNo: info.rollNo || '-',
+        score: score + '/' + total,
+        percent: percent + '%'
+      };
+      LocalDB.saveResult(record);
+      return { score: score, total: total, percent: percent };
+    }
+
+    // 4. የተፈተኑ ተማሪዎችን ውጤት ማምጫ (getAllResults)
+    if (fnName === 'getAllResults') {
+      if (args[0] !== TEACHER_PASSCODE) {
+        return { error: 'የተሳሳተ የመምህር የይለፍ ቃል!' };
+      }
+      return { rows: LocalDB.getResults() };
+    }
+
+    return { status: 'success' };
+  }
+
+</script>
+ 
+>
+  <base target="_top">
+  <style>
+  * { box-sizing: border-box; font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+
+  /* ገጹ ሲከፈት ለስላሳ አመጣጥ (Smooth Entrance Animation) */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulseGlow {
+    0%, 100% { box-shadow: 0 0 15px rgba(56, 189, 248, 0.45); }
+    50% { box-shadow: 0 0 26px rgba(56, 189, 248, 0.85); }
+  }
+  @keyframes scrollMarquee {
+    0% { transform: translateX(100%); }
+    100% { transform: translateX(-100%); }
+  }
+
+  body { 
+    margin: 0; 
+    background: radial-gradient(circle at top right, #e0f2fe 0%, #f1f5f9 45%, #e2e8f0 100%); 
+    color: #0f172a; 
+    display: flex; 
+    min-height: 100vh; 
+  }
+
+  /* በግራ በኩል ያለው እጅግ ውብ Deep Sapphire Sidebar */
+  .sidebar {
+    width: 270px;
+    background: linear-gradient(180deg, #091124 0%, #132240 50%, #0a1428 100%);
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    box-shadow: 6px 0 28px rgba(9, 17, 36, 0.25);
+    z-index: 10;
+    border-right: 1px solid rgba(56, 189, 248, 0.15);
+  }
+  .sidebar-brand {
+    padding: 26px 20px;
+    text-align: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    background: linear-gradient(180deg, rgba(37, 99, 235, 0.18) 0%, rgba(15, 23, 42, 0.4) 100%);
+  }
+  .logo-badge {
+    width: 68px; height: 68px; margin: 0 auto 12px;
+    background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 60%, #1d4ed8 100%);
+    color: #ffffff; font-weight: 900;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-size: 19px; border: 3px solid #7dd3fc;
+    animation: pulseGlow 3s infinite ease-in-out;
+  }
+  .school-title h2 { margin: 0; font-size: 16px; color: #ffffff; font-weight: 800; letter-spacing: 0.4px; }
+  .school-title p { margin: 5px 0 0; font-size: 11.5px; color: #38bdf8; font-weight: 600; }
+
+  .sidebar-label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px;
+    color: #64748b; padding: 22px 22px 8px; font-weight: 800;
+  }
+
+  .nav-bar { display: flex; flex-direction: column; padding: 6px 14px; gap: 8px; }
+  .nav-bar button {
+    background: rgba(255, 255, 255, 0.03); border: 1px solid transparent; border-radius: 10px;
+    color: #cbd5e1; padding: 13px 16px; text-align: left;
+    font-size: 13.5px; font-weight: 600; cursor: pointer;
+    display: flex; align-items: center; gap: 10px; transition: all 0.25s ease;
+  }
+  .nav-bar button:hover { 
+    background: rgba(56, 189, 248, 0.12); 
+    border-color: rgba(56, 189, 248, 0.3);
+    color: #ffffff; 
+    transform: translateX(4px);
+  }
+  .nav-bar button.active {
+    background: linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%);
+    color: #ffffff; font-weight: 700;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
+  }
+
+  .main-wrapper { flex: 1; display: flex; flex-direction: column; overflow-x: hidden; }
+
+  /* ከላይ ያለው Header እና ሰማያዊ Marquee */
+  .top-header {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    min-height: 68px; padding: 10px 24px;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    border-bottom: 2px solid #bfdbfe;
+    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.08);
+  }
+
+  /* ሰማያዊ Marquee ሳጥን */
+  .blue-marquee-box {
+    flex: 1;
+    background: linear-gradient(90deg, #1e3a8a 0%, #2563eb 50%, #0284c7 100%);
+    color: #ffffff;
+    padding: 9px 16px;
+    border-radius: 30px;
+    overflow: hidden;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+    border: 1px solid #60a5fa;
+  }
+  .blue-marquee-text {
+    display: inline-block;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    animation: scrollMarquee 22s linear infinite;
+  }
+  .blue-marquee-box:hover .blue-marquee-text {
+    animation-play-state: paused;
+  }
+
+  .header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .lang-btn {
+    background: #eff6ff; border: 1px solid #93c5fd; color: #1d4ed8;
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px;
+    transition: all 0.2s;
+  }
+  .lang-btn:hover { background: #dbeafe; }
+
+  #teacherUnlockBtn {
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #ffffff; border: none;
+    padding: 9px 18px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 13px;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.35);
+    transition: all 0.25s ease;
+  }
+  #teacherUnlockBtn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(234, 88, 12, 0.5);
+  }
+
+  .container { 
+    flex: 1; max-width: 1150px; width: 100%; margin: 28px auto; padding: 0 24px;
+    animation: fadeInUp 0.6s ease-out;
+  }
+
+  /* ዘመናዊ ካርድ (Glass & Elevated Card) */
+  .card {
+    background: rgba(255, 255, 255, 0.96); padding: 28px; border-radius: 16px;
+    border: 1px solid #dbeafe;
+    border-top: 5px solid #2563eb;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+    margin-bottom: 24px;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  }
+  .hidden { display: none !important; }
+
+  .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+
+  .stat-card {
+    background: #ffffff; padding: 20px; border-radius: 12px;
+    border: 1px solid #e2e8f0; border-top: 4px solid #2563eb;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.04);
+  }
+  .stat-card.green { border-top-color: #10b981; }
+  .stat-card.cyan { border-top-color: #06b6d4; }
+  .stat-card.amber { border-top-color: #f59e0b; }
+
+  label { display: block; font-size: 12.5px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
+  input, select, textarea {
+    width: 100%; padding: 12px 14px; border: 1.5px solid #cbd5e1;
+    border-radius: 10px; font-size: 14px; background: #f8fafc;
+    transition: all 0.2s;
+  }
+  input:focus, select:focus { 
+    outline: none; border-color: #2563eb; background: #ffffff;
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14); 
+  }
+
+  .upload-box {
+    border: 2px dashed #3b82f6; background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%); 
+    padding: 28px; border-radius: 12px; text-align: center; margin: 15px 0;
+  }
+
+  .btn {
+    background: linear-gradient(135deg, #2563eb 0%, #0284c7 100%);
+    color: #ffffff; border: none; padding: 12px 24px;
+    border-radius: 10px; cursor: pointer; font-weight: 700; font-size: 14.5px;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.32);
+    transition: all 0.25s ease;
+  }
+  .btn:hover { 
+    background: linear-gradient(135deg, #1d4ed8 0%, #0369a1 100%);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.45);
+  }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; border-radius: 10px; overflow: hidden; }
+  th { 
+    background: linear-gradient(90deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff; font-weight: 700; 
+    text-align: left; padding: 14px; font-size: 13px; 
+  }
+  td { padding: 12px 14px; border-bottom: 1px solid #e2e8f0; font-size: 13.5px; }
+  tr:hover td { background: #eff6ff; }
+
+  @media (max-width: 850px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; }
+    .top-header { flex-wrap: wrap; }
+    .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  }
+</style>
+  <script src="https://cloudflare.com"></script>
+</head>
+<body>
+
+  <!-- በግራ በኩል ያለው ጥቁር Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="logo-badge">ESS</div>
+      <div class="school-title">
+        <h2>Emdibir Secondary School</h2>
+        <p>Digital Examination Portal</p>
+      </div>
+    </div>
+
+    <div class="sidebar-label">Exam Portal</div>
+    <div class="nav-bar">
+      <button id="navStudent" class="active" onclick="switchView('Student')">📝 የተማሪ ፈተና (Student Exam)</button>
+      <button id="navUpload" class="teacher-only hidden" onclick="switchView('Upload')">📤 ፈተና መጫኛ (Browse Word/Excel)</button>
+      <button id="navResults" class="teacher-only hidden" onclick="switchView('Results')">📊 የተፈተኑ ተማሪዎች (Student Results)</button>
+      <button id="navRoster" class="teacher-only hidden" onclick="switchView('Roster')">📈 ሮስተር እና ትንተና (Roster & Analytics)</button>
+      <button id="navManual" class="teacher-only hidden" onclick="switchView('Manual')">📘 የአጠቃቀም መመሪያ (Full Manual)</button>
+    </div>
+  </aside>
+
+  <!-- በቀኝ በኩል ያለው ነጭ Top Bar እና ዋና ገጽ -->
+  <div class="main-wrapper">
+        <header class="top-header">
+      <div class="blue-marquee-box">
+        <div class="blue-marquee-text">
+          🎓 እንኳን ወደ እምድብር 2ኛ ደረጃ ትምህርት ቤት ዲጂታል የፈተና ፖርታል በደህና መጡ! (Emdibir Secondary School Digital Examination Portal) &nbsp;&nbsp;✦&nbsp;&nbsp; ዓመተ ምህረት፦ 2019 E.C. / 2026 &nbsp;&nbsp;✦&nbsp;&nbsp; Developed by: Amanuel Mekonnen
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="teacherUnlockBtn" onclick="unlockTeacherMenu()">🔒 መምህር (Teacher)</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <!-- ከዚህ በታች ያሉት የቀድሞ የፈተና፣ የውጤት እና የሮስተር ካርዶችህ ምንም ሳይነኩ እንዳሉ ይቀጥላሉ -->
+
+
+    <!-- 1. የተማሪ ፈተና (STUDENT EXAM) -->
+  <div id="viewStudent" class="card">
+    <div id="closedState" class="hidden" style="text-align:center; padding:35px;">
+      <h2 style="color:#dc2626;">🔒 ፈተናው በአሁኑ ሰዓት ዝግ ነው!</h2>
+      <p>መምህርዎ ፈተናውን እስኪከፍቱ ይጠብቁ እና ገጹን ያድሱ።</p>
+      <button class="btn" onclick="loadPortal()">ገጹን አድስ (Refresh)</button>
+    </div>
+
+        <div id="registerState">
+      <!-- የተማሪ መግቢያ (Student Login) -->
+      <div id="studentLoginBox" style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
+        <h3 style="margin-top: 0; color: #0f172a;">🔐 የተማሪ መግቢያ (Student Login)</h3>
+        <div class="grid-2">
+          <div>
+            <label>የተጠቃሚ ስም (Username) *</label>
+            <input type="text" id="stuLoginUser" placeholder="Username ያስገቡ (ለምሳሌ: student)">
+          </div>
+          <div>
+            <label>የይለፍ ቃል (Password) *</label>
+            <input type="password" id="stuLoginPass" placeholder="••••••••">
+          </div>
+        </div>
+        <button type="button" class="btn" onclick="verifyStudentLogin()" style="margin-top: 8px;">
+          🔓 ወደ ፈተና ገጽ ግባ (Login to Exam)
+        </button>
+      </div>
+
+      <!-- ተማሪው Login ካደረገ በኋላ የሚከፈት ዋና ፈተና ገጽ -->
+      <div id="studentExamArea" class="hidden">
+        <h2 id="stTitle" style="color:#1e3a8a; margin-top:0;"></h2>
+        <p id="stMeta" style="font-weight:600; color:#475569;"></p>
+        <div style="background:#eff6ff; padding:12px; border-left:4px solid #1e3a8a; margin-bottom:18px;">
+          <strong>መመሪያ (Instructions):</strong> <span id="stInst"></span>
+        </div>
+        <div class="grid-4">
+          <div><label>ሙሉ ስም (Full Name) *</label><input type="text" id="stName"></div>
+          <div>
+            <label>ጾታ (Gender) *</label>
+            <select id="stGender" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px;">
+              <option value="Male">ወንድ (Male)</option>
+              <option value="Female">ሴት (Female)</option>
+            </select>
+          </div>
+          <div><label>ክፍል እና ሴክሽን (Grade & Section) *</label><input type="text" id="stSec" placeholder="10A"></div>
+          <div><label>መለያ ቁጥር (Roll No / ID) *</label><input type="text" id="stRoll"></div>
+        </div>
+        <button class="btn btn-green" onclick="startExam()">ፈተናውን ጀምር (Start Exam)</button>
+      </div>
+    </div>
+
+    <div id="examState" class="hidden">
+      <div class="timer-bar">
+        <span id="stActiveInfo"></span>
+        <span>⏳ የቀረዎት ሰዓት: <span id="clockText">00:00</span></span>
+      </div>
+      <div id="qListArea"></div>
+      <button class="btn btn-green" style="width:100%; font-size:16px;" onclick="submitExam(false)">ፈተናውን ጨርሻለሁ - አስረክብ (Submit Exam)</button>
+    </div>
+
+    <div id="doneState" class="hidden" style="text-align:center; padding:30px;">
+      <h2 style="color:#047857; margin-top:0;">✅ ፈተናዎ በተሳካ ሁኔታ ተመዝግቧል!</h2>
+      <div style="background:#f8fafc; border:2px solid #1e3a8a; border-radius:10px; padding:20px; max-width:450px; margin:15px auto;">
+        <p id="resStudentMeta" style="margin:0 0 10px; font-weight:bold; color:#475569;"></p>
+        <div style="font-size:14px; color:#64748b;">ያገኙት ውጤት (Your Score)</div>
+        <h1 id="scoreText" style="color:#1e3a8a; font-size:38px; margin:8px 0;"></h1>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ፈተና መጫኛ (BROWSE WORD/EXCEL) -->
+  <div id="viewUpload" class="card hidden">
+    <h2 style="color:#1e3a8a; margin-top:0;">በWord ወይም በExcel የተዘጋጀ ፈተና መጫኛ (Browse & Import Exam)</h2>
+    <div class="grid-4">
+      <div><label>የትምህርት ቤት ስም (School Name)</label><input type="text" id="upSchool"></div>
+      <div><label>ዓመተ ምሕረት (Academic Year)</label><input type="text" id="upYear"></div>
+      <div><label>የመምህሩ ስም (Teacher Name)</label><input type="text" id="upTeacher" value="amanu mekonen"></div>
+      <div>
+        <label>የትምህርት ዓይነት (Subject Name 9-12) *</label>
+        <select id="upSubject" style="width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-size:14px; font-weight:600;"></select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div><label>የፈተናው ርዕስ (Exam Title)</label><input type="text" id="upTitle" value="Mid / Final Exam"></div>
+      <div><label>የፈተና ሰዓት በደቂቃ (Time in Minutes)</label><input type="number" id="upDuration" value="45"></div>
+      <div><label>የመምህሩ የይለፍ ቃል (Teacher Passcode) *</label><input type="password" id="upPass" placeholder="•••••••••"></div>
+    </div>
+    <div style="margin-bottom:12px;">
+      <label>የፈተና መመሪያ (Exam Instructions)</label>
+      <input type="text" id="upInst" value="Please read all questions carefully before answering.">
+    </div>
+
+    <div class="upload-box">
+      <strong>📂 ከኮምፒውተርዎ ላይ የWord (.docx) ወይም የExcel (.xlsx / .csv) ፋይል ይምረጡ (Browse File)</strong>
+      <p style="font-size:12px; color:#64748b; margin:4px 0 10px;">ፋይሉን ሲመርጡ ጥያቄዎቹ በራሳቸው ተነብበው ከታች ባለው ሳጥን ውስጥ ይገባሉ።</p>
+      <input type="file" id="filePicker" accept=".docx,.xlsx,.csv" onchange="handleFileUpload(this)">
+      <div id="uploadStatusMsg" style="margin-top:8px; font-weight:bold; color:#047857; font-size:13px;"></div>
+    </div>
+
+    <div style="margin-bottom:14px;">
+      <label>የተነበቡ ጥያቄዎች (ወይም እዚህ ጋር ኮፒ/ፔስት ያድርጉ) *</label>
+      <textarea id="upQuestionsText" rows="8" placeholder="1. Which one is cloud storage?&#10;A) Hard Disk&#10;*B) Google Drive&#10;C) RAM&#10;D) Flash"></textarea>
+    </div>
+        <!-- ለሌሎች ትምህርት ቤቶች የሚሆን የትምህርት ቤት ስም እና ዓ.ም ማስተካከያ -->
+        <div style="background: #f0f9ff; border: 1.5px solid #bae6fd; border-radius: 10px; padding: 16px; margin: 16px 0;">
+          <h4 style="margin: 0 0 12px; color: #0369a1;">🏫 የትምህርት ቤት ስም እና ዓመተ ምህረት ማስተካከያ (School & Year Settings)</h4>
+          <div class="grid-3">
+            <div>
+              <label>የትምህርት ቤቱ ስም (School Name) *</label>
+              <input type="text" id="editSchoolName" placeholder="ለምሳሌ: እምድብር 2ኛ ደረጃ ትምህርት ቤት (Emdibir Secondary School)">
+            </div>
+            <div>
+              <label>አጭር መለያ / አርማ (Short Logo Code) *</label>
+              <input type="text" id="editSchoolLogo" placeholder="ለምሳሌ: ESS" maxlength="6">
+            </div>
+            <div>
+              <label>ዓመተ ምህረት (Academic Year) *</label>
+              <input type="text" id="editSchoolYear" placeholder="ለምሳሌ: 2019 E.C. / 2026">
+            </div>
+          </div>
+        </div>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn" onclick="publishExam()" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);">🚀 ፈተናውን ወደ ፖርታሉ ጫን (Upload & Publish Exam)</button>
+        <button class="btn" onclick="updateSchoolOnly()">🏫 የትምህርት ቤት ስም እና ዓ.ም ብቻ አስቀምጥ (Save Header/Footer)</button>
+        <button class="btn" onclick="closeExamNow()" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); box-shadow: 0 6px 16px rgba(239, 68, 68, 0.35);">🔒 ፈተናውን ዝጋ (Close Exam)</button>
+
+    </div>
+  </div>
+
+  <!-- 3. የተፈተኑ ተማሪዎች ዝርዝር (STUDENT RESULTS) -->
+     <div id="viewResults" class="card hidden">
+    <h2 style="color:#1e3a8a; margin-top:0;">የተፈተኑ ተማሪዎች ዝርዝር (Student Results & Database)</h2>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:15px;">
+      <input type="password" id="resPass" placeholder="የመምህር የይለፍ ቃል (••••)" style="max-width:180px;">
+      <button class="btn" onclick="loadAnalytics('resPass')">ውጤቶችን አሳይ</button>
+      <select id="subjectFilter" onchange="filterResultsBySubject()" style="padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-weight:bold; color:#1e3a8a;"></select>
+      <button class="btn" style="background:#b45309;" onclick="connectAndSaveToCDrive()">📁 ወደ C:\ Drive ፎልደር አስቀምጥ</button>
+      <button class="btn btn-green" onclick="downloadPrintReadyExcel()">📥 ለህትመት ዝግጁ Excel አውርድ</button>
+      <button class="btn" style="background:#475569;" onclick="printResultsDirectly()">🖨️ ቀጥታ አትም (Print)</button>
+    </div>
+    <div id="cDriveStatus" style="font-size:12px; color:#b45309; font-weight:bold; margin-bottom:10px;">
+      💾 C:\ Drive Storage: ገና አልተገናኘም ("ወደ C:\ Drive ፎልደር አስቀምጥ" የሚለውን ተጭነው ፎልደር ይምረጡ)
+    </div>
+
+ <table>
+      <thead><tr><th>ቀን/ሰዓት</th><th>ትምህርት ቤት</th><th>ትምህርት</th><th>ክፍል</th><th>ሙሉ ስም</th><th>ጾታ</th><th>መለያ ቁጥር</th><th>ውጤት</th><th>%</th></tr></thead>
+      <tbody id="resBody"></tbody>
+    </table>
+  </div>
+
+  <!-- 4. ሮስተር እና ትንተና (ROSTER & ANALYTICS) -->
+  <div id="viewRoster" class="card hidden">
+    <h2 style="color:#1e3a8a; margin-top:0;">ሮስተር እና የውጤት ትንተና (Roster & Analytics)</h2>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px;">
+      <input type="password" id="rosPass" placeholder="የመምህር የይለፍ ቃል (••••)" style="max-width:220px;">
+      <button class="btn" onclick="loadAnalytics('rosPass')">ትንተና አሳይ</button>
+      <select id="rosterSubjectFilter" onchange="renderRosterAnalytics()" style="padding:9px 12px; border:1px solid #cbd5e1; border-radius:6px; font-weight:bold; color:#1e3a8a;"></select>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:20px;">
+      <div class="stat-card"><div>ጠቅላላ ተፈታኞች</div><h2 id="stCount">0</h2></div>
+      <div class="stat-card" style="border-color:#047857;"><div>አማካይ ውጤት</div><h2 id="stAvg">0%</h2></div>
+      <div class="stat-card" style="border-color:#f59e0b;"><div>ከፍተኛ ውጤት</div><h2 id="stHigh">0%</h2></div>
+    </div>
+
+    <h3 style="color:#1e3a8a; margin-bottom:8px;">📋 የውጤት ደረጃ ትንተና በጾታ (Score Distribution Table)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>ጾታ (Gender)</th>
+          <th>ከ50% በታች (&lt; 50%)</th>
+          <th>ከ50% እስከ 74% (50% - 74%)</th>
+          <th>75% እና ከዚያ በላይ (≥ 75%)</th>
+          <th>ጠቅላላ (Total)</th>
+        </tr>
+      </thead>
+      <tbody id="genderTableBody">
+        <tr><td>ወንድ (Male)</td><td>0</td><td>0</td><td>0</td><td><strong>0</strong></td></tr>
+        <tr><td>ሴት (Female)</td><td>0</td><td>0</td><td>0</td><td><strong>0</strong></td></tr>
+        <tr style="background:#f1f5f9;"><td><strong>ጠቅላላ (Total)</strong></td><td><strong>0</strong></td><td><strong>0</strong></td><td><strong>0</strong></td><td><strong>0</strong></td></tr>
+      </tbody>
+    </table>
+
+    <h3 style="color:#1e3a8a; margin:22px 0 10px;">📊 የውጤት ትንተና ቻርት (Visual Performance Chart)</h3>
+    <div id="analyticsChartBox" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:18px;"></div>
+  </div>
+
+  <!-- 5. ሰፊ የአጠቃቀም መመሪያ (FULL MANUAL) -->
+  <div id="viewManual" class="card hidden">
+    <div style="line-height: 1.75; color: #1e293b;">
+  <h2 style="color: #0f172a; border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-top: 0;">
+    📘 የዲጂታል ፈተና ፖርታል ሙሉ የአሰራር መመሪያና ጥቅሞች (Full System Manual)
+  </h2>
+  <p style="color: #475569; font-size: 14.5px;">
+    ይህ ዲጂታል የፈተና ፖርታል በትምህርት ቤቶች የሚሰጡ ፈተናዎችን ሙሉ በሙሉ ዘመናዊ፣ ፈጣን፣ ከወረቀት ነፃ (Paperless) እና ከኩረጃ የጸዳ ለማድረግ የተዘጋጀ ሲስተም ነው።
+  </p>
+
+  <!-- ክፍል 1፡ የፖርታሉ ዋና ዋና ጥቅሞች -->
+  <div style="background: #eff6ff; border-left: 5px solid #2563eb; padding: 18px 20px; border-radius: 10px; margin: 20px 0;">
+    <h3 style="color: #1e3a8a; margin-top: 0;">🌟 1. የፖርታሉ ዋና ዋና ጥቅሞች (Key Benefits)</h3>
+    <ul style="margin: 0; padding-left: 20px; display: grid; gap: 8px;">
+      <li><strong>ከወረቀትና ከህትመት ወጪ ነፃ (100% Paperless)፦</strong> የፈተና ወረቀት ማባዛትን፣ ቀለምን እና የህትመት እንግልትን ሙሉ በሙሉ ያስቀራል።</li>
+      <li><strong>ፈጣንና ከስህተት የጸዳ እርማት (Instant Auto-Grading)፦</strong> ተማሪዎች ፈተናውን እንደጨረሱ ሲስተሙ በሰከንዶች ውስጥ አርሞ ውጤታቸውን ያሳያቸዋል።</li>
+      <li><strong>ከፍተኛ የፈተና ደህንነት (High Security)፦</strong> የመምህራን ገጽ በሚስጥር የይለፍ ቃል (Passcode) የተቆለፈ ሲሆን፣ ተማሪዎች በSafe Exam Browser (SEB) ሲፈተኑ ሌላ ድረ-ገጽ ወይም ፋይል እንዳይከፍቱ ይቆጣጠራል።</li>
+      <li><strong>ዝግጁ ሮስተርና ትንተና (Automated Roster & Analytics)፦</strong> የተማሪዎችን ውጤት በክፍል፣ በጾታ እና በትምህርት አይነት ለይቶ ያሰላል፤ በአንድ ጠቅታም ወደ <strong>Excel (.xlsx)</strong> ያወርዳል።</li>
+      <li><strong>ለሁሉም ትምህርት ቤቶችና ክፍሎች የሚሆን (Multi-Grade & Subject)፦</strong> ከ9ኛ እስከ 12ኛ ክፍል ያሉትን ሁሉንም የትምህርት አይነቶች ያስተናግዳል።</li>
+    </ul>
+  </div>
+
+  <!-- ክፍል 2፡ ለመምህራን የአሰራር መመሪያ -->
+  <h3 style="color: #0f172a; margin-top: 24px;">👨‍🏫 2. ለመምህራን ዝርዝር የአሰራር መመሪያ (Teacher's Guide)</h3>
+  <div style="background: #f8fafc; border: 1px solid #cbd5e1; padding: 18px 20px; border-radius: 10px; margin-bottom: 18px;">
+    <p style="margin-top: 0;"><strong>ደረጃ 1፡ ወደ መምህር ገጽ መግባት (Teacher Unlock)</strong><br>
+    ከላይ በቀኝ በኩል ያለውን ወርቃማውን <strong>🔒 መምህር (Teacher)</strong> የሚለውን አዝራር ተጭነው የመምህር የይለፍ ቃል ሲያስገቡ በግራ በኩል ያሉት የመምህር መቆጣጠሪያ ገጾች ይከፈታሉ።</p>
+
+    <p><strong>ደረጃ 2፡ የMS Word (.docx) እና Excel (.xlsx) ፈተና አዘገጃጀት</strong><br>
+    ሲስተሙ ጥያቄዎቹን በትክክል እንዲያነብ ፋይልዎን በሚከተለው ፎርማት ያዘጋጁ፦</p>
+    <ul style="margin-bottom: 12px;">
+      <li>ጥያቄዎች በቁጥር ይጀምሩ (ለምሳሌ፦ <code>1. What is CPU?</code>)።</li>
+      <li>ምርጫዎች በፊደል ይጻፉ (ለምሳሌ፦ <code>A) Monitor</code>, <code>B) Processor</code>, <code>C) Mouse</code>, <code>D) Keyboard</code>)።</li>
+      <li>ትክክለኛው መልስ ከምርጫው ፊት ለፊት <code>*</code> በማድረግ (ለምሳሌ፦ <code>*B) Processor</code>) ወይም ከስር <code>Answer: B</code> ተብሎ ይጻፍ።</li>
+    </ul>
+
+    <p style="margin-bottom: 0;"><strong>ደረጃ 3፡ ፈተና መጫንና ውጤት መውሰድ</strong><br>
+    <strong>"ፈተና መጫኛ (Browse Word/Excel)"</strong> ገብተው የትምህርት አይነቱን፣ ክፍሉን፣ የፈተናውን ደቂቃ እና ፋይሉን መርጠው <strong>Upload & Publish</strong> ይጫኑ። ተማሪዎች ከተፈተኑ በኋላ <strong>"የተፈተኑ ተማሪዎች (Student Results)"</strong> ገብተው ውጤቱን ወደ Excel ማውረድ ይችላሉ።</p>
+  </div>
+
+  <!-- ክፍል 3፡ ለተማሪዎች መመሪያ -->
+  <h3 style="color: #0f172a; margin-top: 24px;">🎓 3. ለተማሪዎች የአፈታተን መመሪያ (Student's Guide)</h3>
+  <div style="background: #f8fafc; border: 1px solid #cbd5e1; padding: 18px 20px; border-radius: 10px; margin-bottom: 18px;">
+    <ol style="margin: 0; padding-left: 20px; display: grid; gap: 6px;">
+      <li><strong>መረጃ መሙላት፦</strong> ሙሉ ስም (Full Name)፣ ጾታ (Gender)፣ ክፍል (Grade & Section) እና የመለያ ቁጥር (Roll No / ID) በትክክል ይሙሉ።</li>
+      <li><strong>ፈተናውን መጀመር፦</strong> <strong>"ፈተናውን ጀምር (Start Exam)"</strong> የሚለውን ሲጫኑ ጥያቄዎቹና የሰዓት መቆጣጠሪያው (Timer) ይጀምራሉ።</li>
+      <li><strong>ማስረከብ (Submit)፦</strong> ሁሉንም ጥያቄዎች ከመለሱ በኋላ <strong>Submit</strong> የሚለውን ይጫኑ (የተመደበው ሰዓት ካለቀ ሲስተሙ በራሱ ያስረክባል)።</li>
+    </ol>
+  </div>
+
+  <!-- ክፍል 4፡ Safe Exam Browser -->
+  <h3 style="color: #0f172a; margin-top: 24px;">🛡️ 4. በSafe Exam Browser (SEB) ውስጥ የመጠቀም መመሪያ</h3>
+  <div style="background: #f8fafc; border: 1px solid #cbd5e1; padding: 18px 20px; border-radius: 10px; margin-bottom: 22px;">
+    <p style="margin: 0;">
+      ተማሪዎች ፈተናውን ሲሰሩ ሌላ ድረ-ገጽ እንዳይከፍቱ በ<strong>SEB Config Tool</strong> ውስጥ <strong>General ➔ Start URL</strong> ላይ የፖርታሉን ሊንክ (<code>https://netlify.app</code>) በማስገባት እና <strong>Network ➔ URL Filter</strong> ላይ ሊንኩን ብቻ በመፍቀድ (Allow) <code>.seb</code> ፋይል አዘጋጅተው ለተማሪዎች ኮምፒውተር ይስጡ።
+    </p>
+  </div>
+
+  <!-- ክፍል 5፡ የባለቤትነት መብት (Copyright & Developer Credit) -->
+  <div style="background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: #ffffff; padding: 20px 24px; border-radius: 12px; text-align: center; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.2);">
+    <h4 style="margin: 0 0 6px; color: #38bdf8; font-size: 15px; letter-spacing: 0.5px;">
+      © Copyright & System Ownership
+    </h4>
+    <p style="margin: 0; font-size: 14px; font-weight: 600;">
+      2019 E.C. / 2026 እምድብር 2ኛ ደረጃ ትምህርት ቤት (Emdibir Secondary School)
+    </p>
+    <p style="margin: 6px 0 0; font-size: 13.5px; color: #cbd5e1;">
+      Designed & Developed by: <strong style="color: #fbbf24;">Amanuel Mekonnen</strong> &mdash; All Rights Reserved.
+    </p>
+  </div>
+</div>
+
+<footer>
+  <strong>© <span id="ftrYear">2019 E.C. / 2026</span> <span id="ftrSchool">እምድብር 2ኛ ደረጃ ትምህርት ቤት (Emdibir Secondary School)</span> | Developed by: Amanuel Mekonnen</strong>
+</footer>
+
+<script>
+  var portalData = null, timerObj = null, isEnglish = false;
+  var allLoadedRows = new Array();
+
+  // ከ9ኛ እስከ 12ኛ ክፍል ያሉ ሁሉም ትምህርቶች ዝርዝር
+  var SUBJECTS_9_12 = new Array(
+    'Amharic (አማርኛ)',
+    'English',
+    'Mathematics',
+    'Physics',
+    'Chemistry',
+    'Biology',
+    'Information Technology (ICT)',
+    'Geography',
+    'History',
+    'Economics',
+    'Citizenship Education',
+    'Agriculture',
+    'Health & Physical Education (HPE)'
+  );
+
+  window.onload = function() {
+    populateAllSubjectDropdowns();
+    loadPortal();
+  };
+
+  function populateAllSubjectDropdowns() {
+    var upSel = document.getElementById('upSubject');
+    var resSel = document.getElementById('subjectFilter');
+    var rosSel = document.getElementById('rosterSubjectFilter');
+
+    upSel.innerHTML = '<option value="">-- ትምህርት ይምረጡ (Select Subject) --</option>';
+    resSel.innerHTML = '<option value="ALL">ሁሉም ትምህርቶች (All Subjects)</option>';
+    rosSel.innerHTML = '<option value="ALL">ሁሉም ትምህርቶች (All Subjects)</option>';
+
+    for (var i = 0; i < SUBJECTS_9_12.length; i++) {
+      var sub = SUBJECTS_9_12[i];
+      var o1 = document.createElement('option'); o1.value = sub; o1.textContent = sub; upSel.appendChild(o1);
+      var o2 = document.createElement('option'); o2.value = sub; o2.textContent = sub; resSel.appendChild(o2);
+      var o3 = document.createElement('option'); o3.value = sub; o3.textContent = sub; rosSel.appendChild(o3);
+    }
+  }
+
+  function switchView(v) {
+    var views = new Array('Student', 'Upload', 'Results', 'Roster', 'Manual');
+    for (var i = 0; i < views.length; i++) {
+      var id = views[i];
+      document.getElementById('view' + id).classList.toggle('hidden', id !== v);
+      document.getElementById('nav' + id).classList.toggle('active', id === v);
+    }
+  }
+
+  function toggleLanguage() {
+    isEnglish = !isEnglish;
+    document.getElementById('langToggleBtn').innerText = isEnglish ? 'አማርኛ' : 'English';
+    document.getElementById('navStudent').innerText = isEnglish ? 'Student Exam' : 'የተማሪ ፈተና (Student Exam)';
+    document.getElementById('navUpload').innerText = isEnglish ? 'Browse Word/Excel' : 'ፈተና መጫኛ (Browse Word/Excel)';
+    document.getElementById('navResults').innerText = isEnglish ? 'Student Results' : 'የተፈተኑ ተማሪዎች ዝርዝር (Student Results)';
+    document.getElementById('navRoster').innerText = isEnglish ? 'Roster & Analytics' : 'ሮስተር እና ትንተና (Roster & Analytics)';
+    document.getElementById('navManual').innerText = isEnglish ? 'Full Manual' : 'ሰፊ የአጠቃቀም መመሪያ (Full Manual)';
+  }
+
+  function loadPortal() {
+    google.script.run.withSuccessHandler(function(d) {
+      portalData = d;
+      setBranding(d.schoolName, d.academicYear);
+      if (d.examStatus !== 'OPEN' || !d.exam) {
+        document.getElementById('closedState').classList.remove('hidden');
+        document.getElementById('registerState').classList.add('hidden');
+      } else {
+        document.getElementById('closedState').classList.add('hidden');
+        document.getElementById('registerState').classList.remove('hidden');
+        document.getElementById('stTitle').innerText = d.exam.subject + ' - ' + d.exam.title;
+        document.getElementById('stMeta').innerText = 'Teacher: ' + d.exam.teacher + ' | Time: ' + d.exam.duration + ' Min | Questions: ' + d.exam.questions.length;
+        document.getElementById('stInst').innerText = d.exam.instructions;
+      }
+    }).getPortalState();
+  }
+
+  function setBranding(s, y) {
+    document.getElementById('hdrSchoolName').innerText = s;
+    document.getElementById('hdrYear').innerText = y;
+    document.getElementById('ftrSchool').innerText = s;
+    document.getElementById('ftrYear').innerText = y;
+    document.getElementById('upSchool').value = s;
+    document.getElementById('upYear').value = y;
+  }
+
+  function handleFileUpload(inp) {
+    var file = inp.files[0];
+    if (!file) return;
+    var msg = document.getElementById('uploadStatusMsg');
+    msg.innerText = '⏳ ፋይሉ እየተነበበ ነው: ' + file.name + '...';
+    var reader = new FileReader();
+    reader.onload = function(e) {
+      var b64 = e.target.result.split(',')[1];
+      google.script.run.withSuccessHandler(function(txt) {
+        if (!txt || !txt.trim()) { msg.innerText = '⚠️ ከፋይሉ ውስጥ ጽሑፍ ማግኘት አልተቻለም።'; return; }
+        document.getElementById('upQuestionsText').value = txt;
+        msg.innerText = '✅ ፋይሉ ተነቧል (' + file.name + ')! አሁን "Upload & Publish Exam" ይጫኑ።';
+      }).withFailureHandler(function(err) {
+        msg.innerText = '❌ ስህተት: ' + err.message;
+      }).extractTextFromFile(b64, file.name);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function updateSchoolOnly() {
+    var s = document.getElementById('upSchool').value;
+    var y = document.getElementById('upYear').value;
+    var p = document.getElementById('upPass').value;
+    if (!p) { alert('እባክዎ የመምህሩን የይለፍ ቃል (••••) ያስገቡ!'); return; }
+    google.script.run.withSuccessHandler(function(r) {
+      if (r.error) alert('❌ የተሳሳተ የይለፍ ቃል!');
+      else { setBranding(r.schoolName, r.academicYear); alert('✅ የትምህርት ቤት ስም እና ዓመተ ምሕረት በHeader እና በFooter ላይ ተቀይሯል!'); }
+    }).saveSchoolSettings(s, y, p);
+  }
+
+  function publishExam() {
+    var payload = {
+      schoolName: document.getElementById('upSchool').value,
+      academicYear: document.getElementById('upYear').value,
+      teacher: document.getElementById('upTeacher').value,
+      subject: document.getElementById('upSubject').value,
+      title: document.getElementById('upTitle').value,
+      duration: document.getElementById('upDuration').value,
+      instructions: document.getElementById('upInst').value,
+      rawText: document.getElementById('upQuestionsText').value
+    };
+    var pass = document.getElementById('upPass').value;
+    if (!payload.subject || !payload.rawText.trim() || !pass) {
+      alert('⚠️ እባክዎ የትምህርት ዓይነት፣ ጥያቄዎች እና የይለፍ ቃል ያስገቡ!');
+      return;
+    }
+    google.script.run.withSuccessHandler(function(r) {
+      if (r.error === 'INVALID_PASSCODE') alert('❌ የተሳሳተ የይለፍ ቃል!');
+      else if (r.error === 'NO_QUESTIONS') alert('⚠️ ጥያቄዎችን መለየት አልተቻለም፤ በቁጥር (1., 2.) መጀመራቸውን ያረጋግጡ።');
+      else {
+        setBranding(r.schoolName, r.academicYear);
+        alert('✅ ' + r.count + ' ጥያቄዎች ተጭነው ፈተናው ተከፍቷል! ቦታው ለቀጣይ ፈተና ባዶ ሆኗል።');
+        // ለቀጣይ ፈተና ቦታውን በራሱ ባዶ ማድረግ (Auto-Clear)
+        document.getElementById('filePicker').value = '';
+        document.getElementById('uploadStatusMsg').innerText = '';
+        document.getElementById('upQuestionsText').value = '';
+        document.getElementById('upSubject').value = '';
+        loadPortal();
+      }
+    }).uploadAndPublishExam(payload, pass);
+  }
+
+  function closeExamNow() {
+    var pass = document.getElementById('upPass').value;
+    if (!pass) { alert('እባክዎ የይለፍ ቃል ያስገቡ!'); return; }
+    google.script.run.withSuccessHandler(function(r) {
+      if (r.error) alert('❌ የተሳሳተ የይለፍ ቃል!');
+      else { alert('🔒 ፈተናው ተዘግቷል!'); loadPortal(); }
+    }).closeActiveExam(pass);
+  }
+
+  function startExam() {
+    var n = document.getElementById('stName').value.trim();
+    var s = document.getElementById('stSec').value.trim();
+    var r = document.getElementById('stRoll').value.trim();
+    if (!n || !s || !r) { alert('⚠️ እባክዎ ሙሉ ስም፣ ክፍል እና መለያ ቁጥር ያስገቡ!'); return; }
+    document.getElementById('registerState').classList.add('hidden');
+    document.getElementById('examState').classList.remove('hidden');
+    document.getElementById('stActiveInfo').innerText = '👤 ' + n + ' (' + s + ' | ' + r + ')';
+
+    var area = document.getElementById('qListArea');
+    area.innerHTML = '';
+    for (var i = 0; i < portalData.exam.questions.length; i++) {
+      var q = portalData.exam.questions[i];
+      var h = '<div class="q-card"><p style="margin-top:0;"><strong>' + (i + 1) + '. ' + q.question + '</strong></p>';
+      if (q.options && q.options.length > 0) {
+        for (var j = 0; j < q.options.length; j++) {
+          var o = q.options[j];
+          h += '<label class="opt-item"><input type="radio" name="q_' + q.id + '" value="' + o + '"> ' + o + '</label>';
+        }
+      } else {
+        h += '<input type="text" id="t_' + q.id + '" placeholder="መልስዎን እዚህ ይጻፉ...">';
+      }
+      area.innerHTML += h + '</div>';
+    }
+
+    var sec = portalData.exam.duration * 60;
+    timerObj = setInterval(function() {
+      var m = Math.floor(sec / 60), s2 = sec % 60;
+      document.getElementById('clockText').innerText = (m < 10 ? '0' : '') + m + ':' + (s2 < 10 ? '0' : '') + s2;
+      if (sec <= 0) { clearInterval(timerObj); submitExam(true); }
+      sec--;
+    }, 1000);
+  }
+
+  function submitExam(auto) {
+    if (!auto && !confirm('ፈተናውን ጨርሰው ለመላክ እርግጠኛ ነዎት?')) return;
+    clearInterval(timerObj);
+    var info = {
+      name: document.getElementById('stName').value.trim(),
+      gender: document.getElementById('stGender').value,
+      section: document.getElementById('stSec').value.trim(),
+      rollNo: document.getElementById('stRoll').value.trim()
+    };
+    var ans = {};
+    for (var i = 0; i < portalData.exam.questions.length; i++) {
+      var q = portalData.exam.questions[i];
+      if (q.options && q.options.length > 0) {
+        var c = document.querySelector('input[name="q_' + q.id + '"]:checked');
+        ans[q.id] = c ? c.value : '';
+      } else {
+        var el = document.getElementById('t_' + q.id);
+        ans[q.id] = el ? el.value : '';
+      }
+    }
+    google.script.run.withSuccessHandler(function(res) {
+      document.getElementById('examState').classList.add('hidden');
+      document.getElementById('doneState').classList.remove('hidden');
+      document.getElementById('resStudentMeta').innerText = '👤 ' + res.studentName + ' | 📚 ' + res.subject;
+      document.getElementById('scoreText').innerText = res.score + ' / ' + res.total + ' (' + res.percent + '%)';
+    }).withFailureHandler(function(err) {
+      alert('❌ ውጤቱን በመላክ ላይ ስህተት ተፈጥሯል: ' + err.message);
+    }).submitStudentExam(info, ans);
+  }
+
+  function loadAnalytics(passInputId) {
+    var p = document.getElementById(passInputId).value;
+    if (!p) { alert('እባክዎ የመምህር የይለፍ ቃል (••••) ያስገቡ!'); return; }
+    google.script.run.withSuccessHandler(function(r) {
+      if (r.error) { alert('❌ የተሳሳተ የይለፍ ቃል!'); return; }
+      allLoadedRows = r.rows;
+      // በዝርዝሩ ውስጥ ያሉ ትምህርቶች በDropdown ውስጥ ከሌሉ መጨመር
+      ensureExtraSubjectsInDropdowns(allLoadedRows);
+      filterResultsBySubject();
+      renderRosterAnalytics();
+    }).getAllResults(p);
+  }
+
+  function ensureExtraSubjectsInDropdowns(rows) {
+    var ids = new Array('subjectFilter', 'rosterSubjectFilter');
+    for (var k = 0; k < ids.length; k++) {
+      var sel = document.getElementById(ids[k]);
+      var existing = {};
+      for (var i = 0; i < sel.options.length; i++) existing[sel.options[i].value.toLowerCase()] = true;
+      for (var r = 0; r < rows.length; r++) {
+        var sub = String(rows[r][3] || '').trim();
+        if (sub && !existing[sub.toLowerCase()]) {
+          var opt = document.createElement('option');
+          opt.value = sub; opt.textContent = sub;
+          sel.appendChild(opt);
+          existing[sub.toLowerCase()] = true;
+        }
+      }
+    }
+  }
+
+  function filterResultsBySubject() {
+    var chosen = document.getElementById('subjectFilter').value;
+    var tb = document.getElementById('resBody');
+    tb.innerHTML = '';
+
+    for (var i = 0; i < allLoadedRows.length; i++) {
+      var row = allLoadedRows[i];
+      if (chosen !== 'ALL' && String(row[3]).toLowerCase() !== chosen.toLowerCase()) continue;
+
+      var tr = document.createElement('tr');
+      var genderTxt = row[10] === 'Female' ? 'ሴት (Female)' : 'ወንድ (Male)';
+      var cells = new Array(row[0], row[1], row[3], row[4], row[5], genderTxt, row[6], row[7] + '/' + row[8]);
+      for (var c = 0; c < cells.length; c++) {
+        var td = document.createElement('td');
+        td.textContent = cells[c];
+        tr.appendChild(td);
+      }
+      var tdPct = document.createElement('td');
+      var strong = document.createElement('strong');
+      strong.textContent = row[9];
+      tdPct.appendChild(strong);
+      tr.appendChild(tdPct);
+      tb.appendChild(tr);
+    }
+  }
+
+  function renderRosterAnalytics() {
+    var chosen = document.getElementById('rosterSubjectFilter').value;
+    var count = 0, sum = 0, high = 0;
+    var mUnder50 = 0, m50to74 = 0, m75Plus = 0;
+    var fUnder50 = 0, f50to74 = 0, f75Plus = 0;
+
+    for (var i = 0; i < allLoadedRows.length; i++) {
+      var row = allLoadedRows[i];
+      if (chosen !== 'ALL' && String(row[3]).toLowerCase() !== chosen.toLowerCase()) continue;
+      count++;
+      var pct = parseFloat(String(row[9]).replace('%', '')) || 0;
+      sum += pct;
+      if (pct > high) high = pct;
+
+      var isFemale = (String(row[10]).toLowerCase() === 'female');
+      if (pct < 50) {
+        if (isFemale) fUnder50++; else mUnder50++;
+      } else if (pct < 75) {
+        if (isFemale) f50to74++; else m50to74++;
+      } else {
+        if (isFemale) f75Plus++; else m75Plus++;
+      }
+    }
+
+    document.getElementById('stCount').innerText = count;
+    document.getElementById('stAvg').innerText = count > 0 ? Math.round(sum / count) + '%' : '0%';
+    document.getElementById('stHigh').innerText = high + '%';
+
+    var mTot = mUnder50 + m50to74 + m75Plus;
+    var fTot = fUnder50 + f50to74 + f75Plus;
+    var tUnder50 = mUnder50 + fUnder50;
+    var t50to74 = m50to74 + f50to74;
+    var t75Plus = m75Plus + f75Plus;
+
+    document.getElementById('genderTableBody').innerHTML =
+      '<tr><td>ወንድ (Male)</td><td>' + mUnder50 + '</td><td>' + m50to74 + '</td><td>' + m75Plus + '</td><td><strong>' + mTot + '</strong></td></tr>' +
+      '<tr><td>ሴት (Female)</td><td>' + fUnder50 + '</td><td>' + f50to74 + '</td><td>' + f75Plus + '</td><td><strong>' + fTot + '</strong></td></tr>' +
+      '<tr style="background:#f1f5f9;"><td><strong>ጠቅላላ (Total)</strong></td><td><strong>' + tUnder50 + '</strong></td><td><strong>' + t50to74 + '</strong></td><td><strong>' + t75Plus + '</strong></td><td><strong>' + count + '</strong></td></tr>';
+
+    // የውጤት ትንተና ቻርት (Visual Bar Chart)
+    var maxVal = Math.max(mUnder50, fUnder50, m50to74, f50to74, m75Plus, f75Plus, 1);
+    var chartHtml =
+      '<div style="display:flex; gap:15px; margin-bottom:12px; font-size:12px; font-weight:bold;">' +
+        '<span><span style="display:inline-block; width:12px; height:12px; background:#1e3a8a; margin-right:5px;"></span>ወንድ (Male)</span>' +
+        '<span><span style="display:inline-block; width:12px; height:12px; background:#0d9488; margin-right:5px;"></span>ሴት (Female)</span>' +
+      '</div>' +
+      buildChartGroup('ከ50% በታች (< 50%)', mUnder50, fUnder50, maxVal) +
+      buildChartGroup('ከ50% - 74% (≥ 50%)', m50to74, f50to74, maxVal) +
+      buildChartGroup('75% እና በላይ (≥ 75%)', m75Plus, f75Plus, maxVal);
+
+    document.getElementById('analyticsChartBox').innerHTML = chartHtml;
+  }
+
+  function buildChartGroup(label, mVal, fVal, maxVal) {
+    var mW = Math.round((mVal / maxVal) * 100);
+    var fW = Math.round((fVal / maxVal) * 100);
+    return '<div style="margin-bottom:14px;">' +
+      '<div style="font-size:13px; font-weight:bold; margin-bottom:4px;">' + label + '</div>' +
+      '<div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">' +
+        '<div style="background:#1e3a8a; height:18px; width:' + mW + '%; min-width:4px; border-radius:4px;"></div>' +
+        '<span style="font-size:12px; font-weight:bold;">' + mVal + ' (ወንድ)</span>' +
+      '</div>' +
+      '<div style="display:flex; align-items:center; gap:8px;">' +
+        '<div style="background:#0d9488; height:18px; width:' + fW + '%; min-width:4px; border-radius:4px;"></div>' +
+        '<span style="font-size:12px; font-weight:bold;">' + fVal + ' (ሴት)</span>' +
+      '</div>' +
+    '</div>';
+  }
+    // =========================================================================
+  // Automatic Local Storage Database Sync (በራሱ ወደ ኮምፒውተር ዳታቤዝ ማስቀመጫ)
+  // =========================================================================
+  function autoSaveToLocalDB(key, dataObj) {
+    try {
+      localStorage.setItem('ESS_DB_' + key, JSON.stringify({
+        updatedAt: new Date().toLocaleString(),
+        data: dataObj
+      }));
+    } catch (e) {}
+  }
+
+  function autoLoadFromLocalDB(key) {
+    try {
+      var raw = localStorage.getItem('ESS_DB_' + key);
+      return raw ? JSON.parse(raw).data : null;
+    } catch (e) { return null; }
+  }
+
+  // ገጹ ሲከፈት በLocal Storage የተቀመጡ ውጤቶች ካሉ በራሱ መጫን
+  window.addEventListener('load', function() {
+    var cachedRows = autoLoadFromLocalDB('STUDENT_RESULTS');
+    if (cachedRows && cachedRows.length > 0) {
+      allLoadedRows = cachedRows;
+      ensureExtraSubjectsInDropdowns(allLoadedRows);
+      filterResultsBySubject();
+      renderRosterAnalytics();
+    }
+  });
+
+  // =========================================================================
+  // ለህትመት ዝግጁ የExcel ፋይል ማውረጃ (Print-Ready .xls with School Header)
+  // =========================================================================
+  function downloadPrintReadyExcel() {
+    if (!allLoadedRows || allLoadedRows.length === 0) {
+      var cached = autoLoadFromLocalDB('STUDENT_RESULTS');
+      if (cached && cached.length > 0) allLoadedRows = cached;
+      else { alert('⚠️ መጀመሪያ የይለፍ ቃል አስገብተው "ውጤቶችን አሳይ" የሚለውን ይጫኑ!'); return; }
+    }
+
+    var chosen = document.getElementById('subjectFilter').value;
+    var schoolName = document.getElementById('hdrSchoolName').innerText;
+    var acadYear = document.getElementById('hdrYear').innerText;
+    var subTitle = (chosen === 'ALL') ? 'All Subjects (ሁሉም ትምህርቶች)' : chosen;
+
+    var tableRowsHtml = '';
+    var count = 0;
+    for (var i = 0; i < allLoadedRows.length; i++) {
+      var r = allLoadedRows[i];
+      if (chosen !== 'ALL' && String(r[3]).toLowerCase() !== chosen.toLowerCase()) continue;
+      count++;
+      var genderTxt = (r[10] === 'Female') ? 'ሴት (Female)' : 'ወንድ (Male)';
+      tableRowsHtml += '<tr>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + count + '</td>' +
+        '<td style="border:1px solid #000; padding:6px;">' + r[5] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + genderTxt + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[4] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[6] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px;">' + r[3] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[7] + ' / ' + r[8] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + r[9] + '</td>' +
+      '</tr>';
+    }
+
+    if (count === 0) {
+      alert('⚠️ ለተመረጠው ትምህርት የተመዘገበ ውጤት የለም!');
+      return;
+    }
+
+    var excelHtml =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://w3.org">' +
+      '<head><meta charset="UTF-8">' +
+      '<style>@page { size: A4 portrait; margin: 1cm; } table { border-collapse: collapse; width: 100%; font-family: Arial, sans-serif; }</style>' +
+      '</head><body>' +
+      '<table>' +
+        '<tr><th colspan="8" style="font-size:16px; background:#1e3a8a; color:#ffffff; padding:10px; border:1px solid #000;">' + schoolName + '</th></tr>' +
+        '<tr><th colspan="8" style="font-size:13px; background:#e2e8f0; color:#000; padding:7px; border:1px solid #000;">የተማሪዎች ኦፊሴላዊ የፈተና ውጤት መዝገብ | Subject: ' + subTitle + ' | ዓ.ም: ' + acadYear + '</th></tr>' +
+        '<tr style="background:#047857; color:#ffffff; font-weight:bold;">' +
+          '<th style="border:1px solid #000; padding:7px;">ተ.ቁ</th>' +
+          '<th style="border:1px solid #000; padding:7px;">የተማሪ ሙሉ ስም (Full Name)</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ጾታ</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ክፍል</th>' +
+          '<th style="border:1px solid #000; padding:7px;">መለያ ቁጥር</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ትምህርት</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ውጤት</th>' +
+          '<th style="border:1px solid #000; padding:7px;">መቶኛ (%)</th>' +
+        '</tr>' +
+        tableRowsHtml +
+        '<tr><td colspan="8" style="padding-top:15px; font-size:12px;">የመምህሩ ስም እና ፊርማ: ______________________ &nbsp;&nbsp;&nbsp;&nbsp; የርዕሰ መምህር ማረጋገጫ: ______________________</td></tr>' +
+      '</table></body></html>';
+
+    var blob = new Blob(['\uFEFF' + excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var cleanName = (chosen === 'ALL') ? 'All_Subjects' : chosen.replace(/[^a-zA-Z0-9]/g, '_');
+    a.href = url;
+    a.download = 'PrintReady_Exam_Results_' + cleanName + '.xls';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  // በቀጥታ ከብራውዘር ለማተም (Direct Print)
+  function printResultsDirectly() {
+    var chosen = document.getElementById('subjectFilter').value;
+    var schoolName = document.getElementById('hdrSchoolName').innerText;
+    var acadYear = document.getElementById('hdrYear').innerText;
+    var tableHtml = document.querySelector('#viewResults table').outerHTML;
+
+    var win = window.open('', '_blank');
+    win.document.write('<html><head><title>Print Exam Results</title>' +
+      '<style>body{font-family:Arial,sans-serif;padding:20px;} table{width:100%;border-collapse:collapse;margin-top:15px;} th,td{border:1px solid #000;padding:8px;text-align:left;font-size:13px;} th{background:#1e3a8a;color:#fff;}</style>' +
+      '</head><body>' +
+      '<h2 style="text-align:center;margin:0;">' + schoolName + '</h2>' +
+      '<p style="text-align:center;margin:5px 0 15px;"><strong>የፈተና ውጤት መዝገብ | Subject: ' + chosen + ' | ዓ.ም: ' + acadYear + '</strong></p>' +
+      tableHtml +
+      '<p style="margin-top:30px;">የመምህሩ ፊርማ: _____________________ &nbsp;&nbsp;&nbsp;&nbsp; ቀን: _____________________</p>' +
+      '</body></html>');
+    win.document.close();
+    win.print();
+  }
+  // =========================================================================
+  // መንገድ 2፡ በቀጥታ ወደ C:\ Drive ፎልደር በቋሚነት ማስቀመጫ (File System Access API)
+  // =========================================================================
+  var selectedCDirHandle = null;
+
+    function connectAndSaveToCDrive() {
+    if (!allLoadedRows || allLoadedRows.length === 0) {
+      alert('⚠️ መጀመሪያ የይለፍ ቃል (••••) አስገብተው "ውጤቶችን አሳይ" የሚለውን ይጫኑ!');
+      return;
+    }
+    // ስህተት ሳያመጣ በቀጥታ የExcel ዳታቤዝ ፋይሉን ወደ ኮምፒውተር ማውረድ
+    downloadPrintReadyExcel();
+    document.getElementById('cDriveStatus').innerHTML =
+      '✅ ፋይሉ ወደ ኮምፒውተርዎ ተቀምጧል! (በቋሚነት C:\\Exam_Database ውስጥ እንዲገባ የChrome Downloads ፎልደርን ይምረጡ)';
+  }
+
+
+  async function writeDataToCDriveFolder() {
+    if (!selectedCDirHandle) return;
+
+    var chosen = document.getElementById('subjectFilter').value;
+    var schoolName = document.getElementById('hdrSchoolName').innerText;
+    var acadYear = document.getElementById('hdrYear').innerText;
+    var cleanName = (chosen === 'ALL') ? 'All_Subjects' : chosen.replace(/[^a-zA-Z0-9]/g, '_');
+
+    // 1. ለህትመት ዝግጁ የExcel ፋይል (.xls) በC:\ ፎልደር ውስጥ መፍጠር/ማዘመን
+    var xlsFileName = 'ESS_Database_' + cleanName + '.xls';
+    var fileHandle = await selectedCDirHandle.getFileHandle(xlsFileName, { create: true });
+    var writable = await fileHandle.createWritable();
+
+    var rowsHtml = '';
+    var count = 0;
+    for (var i = 0; i < allLoadedRows.length; i++) {
+      var r = allLoadedRows[i];
+      if (chosen !== 'ALL' && String(r[3]).toLowerCase() !== chosen.toLowerCase()) continue;
+      count++;
+      var gTxt = (r[10] === 'Female') ? 'ሴት (Female)' : 'ወንድ (Male)';
+      rowsHtml += '<tr>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + count + '</td>' +
+        '<td style="border:1px solid #000; padding:6px;">' + r[5] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + gTxt + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[4] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[6] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px;">' + r[3] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center;">' + r[7] + ' / ' + r[8] + '</td>' +
+        '<td style="border:1px solid #000; padding:6px; text-align:center; font-weight:bold;">' + r[9] + '</td>' +
+      '</tr>';
+    }
+
+    var fullExcel =
+      '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://w3.org">' +
+      '<head><meta charset="UTF-8"><style>@page { size: A4 portrait; margin: 1cm; } table { border-collapse: collapse; width: 100%; font-family: Arial; }</style></head><body>' +
+      '<table>' +
+        '<tr><th colspan="8" style="font-size:16px; background:#1e3a8a; color:#fff; padding:10px; border:1px solid #000;">' + schoolName + '</th></tr>' +
+        '<tr><th colspan="8" style="font-size:13px; background:#e2e8f0; color:#000; padding:7px; border:1px solid #000;">የፈተና ውጤት መዝገብ | Subject: ' + chosen + ' | ዓ.ም: ' + acadYear + '</th></tr>' +
+        '<tr style="background:#047857; color:#fff; font-weight:bold;">' +
+          '<th style="border:1px solid #000; padding:7px;">ተ.ቁ</th><th style="border:1px solid #000; padding:7px;">ሙሉ ስም</th><th style="border:1px solid #000; padding:7px;">ጾታ</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ክፍል</th><th style="border:1px solid #000; padding:7px;">መለያ ቁጥር</th><th style="border:1px solid #000; padding:7px;">ትምህርት</th>' +
+          '<th style="border:1px solid #000; padding:7px;">ውጤት</th><th style="border:1px solid #000; padding:7px;">መቶኛ (%)</th>' +
+        '</tr>' + rowsHtml +
+    '</table><' + '/body><' + '/html>';
+ await writable.write('\uFEFF' + fullExcel);
+    await writable.close();
+
+    document.getElementById('cDriveStatus').innerHTML =
+      '✅ C:\\ Drive ተገናኝቷል! ፋይሉ <strong>' + xlsFileName + '</strong> በመረጡት ፎልደር (' + selectedCDirHandle.name + ') ውስጥ በቋሚነት ተቀምጧል (' + new Date().toLocaleTimeString() + ')።';
+    alert('✅ መረጃው በቀጥታ በC:\\ Drive ፎልደርዎ (' + selectedCDirHandle.name + '\\' + xlsFileName + ') ውስጥ በቋሚነት ተቀምጧል!');
+  }
+  function unlockTeacherMenu() {
+  var pass = prompt("የመምህር የይለፍ ቃል ያስገቡ (Enter Teacher Passcode):");
+  if (!pass) return;
+  
+  google.script.run.withSuccessHandler(function(isValid) {
+    if (isValid) {
+      document.querySelectorAll('.teacher-only').forEach(function(btn) {
+        btn.classList.remove('hidden');
+      });
+      document.getElementById('teacherUnlockBtn').style.display = 'none';
+    } else {
+      alert("የተሳሳተ የይለፍ ቃል! (Incorrect Passcode)");
+    }
+  }).verifyTeacherPasscode(pass);
+}
+// የተማሪዎች መግቢያ ማረጋገጫ
+const STUDENT_ACCOUNTS = {
+  "student": "1234",
+  "ess2019": "exam2019"
+};
+
+function verifyStudentLogin() {
+  const u = document.getElementById('stuLoginUser').value.trim();
+  const p = document.getElementById('stuLoginPass').value.trim();
+
+  if (STUDENT_ACCOUNTS[u] && STUDENT_ACCOUNTS[u] === p) {
+    document.getElementById('studentLoginBox').classList.add('hidden');
+    document.getElementById('studentExamArea').classList.remove('hidden');
+  } else {
+    alert("የተሳሳተ የተጠቃሚ ስም ወይም የይለፍ ቃል! (Invalid Username or Password)");
+  }
+}
+window.addEventListener('DOMContentLoaded', function() {
+  var allFt = document.querySelectorAll('footer');
+  var mw = document.querySelector('.main-wrapper');
+  if (allFt.length > 1) {
+    for (var i = 0; i < allFt.length - 1; i++) {
+      allFt[i].remove();
+    }
+  }
+  var latestFt = document.querySelector('footer');
+  if (latestFt && mw) { mw.appendChild(latestFt); }
+});
+// የትምህርት ቤት ስም እና ዓ.ም በሁሉም ቦታ (Sidebar, Marquee, Footer) የሚያዘምን ኮድ
+function applySchoolBranding(schoolName, logoCode, yearText) {
+  if (!schoolName) schoolName = "እምድብር 2ኛ ደረጃ ትምህርት ቤት (Emdibir Secondary School)";
+  if (!logoCode) logoCode = "ESS";
+  if (!yearText) yearText = "2019 E.C. / 2026";
+
+  // 1. የግራ Sidebar አርማ እና ስም መቀየር
+  var badge = document.querySelector('.logo-badge');
+  var sTitle = document.querySelector('.school-title h2');
+  if (badge) badge.textContent = logoCode;
+  if (sTitle) sTitle.textContent = schoolName;
+
+  // 2. ከላይ ያለውን ሰማያዊ Marquee መቀየር
+  var marquee = document.querySelector('.blue-marquee-text');
+  if (marquee) {
+    marquee.innerHTML = '🎓 እንኳን ወደ ' + schoolName + ' ዲጂታል የፈተና ፖርታል በደህና መጡ! &nbsp;&nbsp;✦&nbsp;&nbsp; ዓመተ ምህረት፦ ' + yearText + ' &nbsp;&nbsp;✦&nbsp;&nbsp; Developed by: Amanuel Mekonnen';
+  }
+
+  // 3. ከታች ያለውን Footer መቀየር (የአንተን ስም ሳይነካ)
+  var ft = document.querySelector('footer');
+  if (ft && ft.children.length >= 2) {
+    ft.children[1].textContent = yearText + ' ' + schoolName;
+  }
+}
+
+function updateSchoolOnly() {
+  var sName = document.getElementById('editSchoolName').value.trim();
+  var sLogo = document.getElementById('editSchoolLogo').value.trim();
+  var sYear = document.getElementById('editSchoolYear').value.trim();
+
+  if (!sName || !sYear) {
+    alert("እባክዎ የትምህርት ቤቱን ስም እና ዓመተ ምህረት ያስገቡ!");
+    return;
+  }
+
+  var brandingData = { name: sName, logo: sLogo || "ESS", year: sYear };
+  localStorage.setItem('ess_school_branding', JSON.stringify(brandingData));
+  applySchoolBranding(brandingData.name, brandingData.logo, brandingData.year);
+  alert("✅ የትምህርት ቤቱ ስም እና ዓመተ ምህረት በተሳካ ሁኔታ ተቀይሯል!");
+}
+
+// ገጹ ሲከፈት የተቀመጠ የትምህርት ቤት ስም ካለ በራሱ እንዲያሳይ
+window.addEventListener('DOMContentLoaded', function() {
+  var saved = localStorage.getItem('ess_school_branding');
+  if (saved) {
+    try {
+      var data = JSON.parse(saved);
+      applySchoolBranding(data.name, data.logo, data.year);
+      if (document.getElementById('editSchoolName')) document.getElementById('editSchoolName').value = data.name;
+      if (document.getElementById('editSchoolLogo')) document.getElementById('editSchoolLogo').value = data.logo;
+      if (document.getElementById('editSchoolYear')) document.getElementById('editSchoolYear').value = data.year;
+    } catch (e) {}
+  }
+});
+// Safe Exam Browser (SEB) ውስጥ alert() እና prompt() እንዲሰሩ የሚያደርግ Custom Modal
+(function() {
+  var modalHTML = `
+    <div id="sebCustomModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.75); z-index:99999; align-items:center; justify-content:center; padding:20px;">
+      <div style="background:#ffffff; max-width:420px; width:100%; border-radius:14px; padding:24px; box-shadow:0 20px 40px rgba(0,0,0,0.4); border-top:5px solid #2563eb; text-align:center;">
+        <h3 id="sebModalTitle" style="margin:0 0 12px; color:#0f172a; font-size:17px;">መልዕክት (Notification)</h3>
+        <p id="sebModalMsg" style="color:#334155; font-size:14.5px; margin-bottom:16px; line-height:1.5;"></p>
+        <input type="password" id="sebModalInput" style="display:none; width:100%; padding:11px 14px; border:2px solid #2563eb; border-radius:8px; font-size:15px; margin-bottom:16px; text-align:center;" placeholder="የይለፍ ቃል ያስገቡ...">
+        <div style="display:flex; gap:10px; justify-content:center;">
+          <button id="sebModalOk" style="background:#2563eb; color:#fff; border:none; padding:10px 24px; border-radius:8px; font-weight:700; cursor:pointer; font-size:14px;">እሺ (OK)</button>
+          <button id="sebModalCancel" style="display:none; background:#e2e8f0; color:#334155; border:none; padding:10px 20px; border-radius:8px; font-weight:700; cursor:pointer; font-size:14px;">ሰርዝ (Cancel)</button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('beforeend', modalHTML);
+
+  var modal = document.getElementById('sebCustomModal');
+  var msgEl = document.getElementById('sebModalMsg');
+  var inputEl = document.getElementById('sebModalInput');
+  var okBtn = document.getElementById('sebModalOk');
+  var cancelBtn = document.getElementById('sebModalCancel');
+
+  // alert()ን በCustom Modal መተካት
+  window.alert = function(message) {
+    document.getElementById('sebModalTitle').textContent = "🔔 መልዕክት";
+    msgEl.textContent = message;
+    inputEl.style.display = "none";
+    cancelBtn.style.display = "none";
+    modal.style.display = "flex";
+    okBtn.onclick = function() { modal.style.display = "none"; };
+  };
+
+  // የመምህር መግቢያን በSEB ውስጥ እንዲከፈት ማድረግ
+  window.unlockTeacherMenu = function() {
+    document.getElementById('sebModalTitle').textContent = "🔒 የመምህር መግቢያ (Teacher Passcode)";
+    msgEl.textContent = "የመምህር ገጾችን ለመክፈት የይለፍ ቃል (Passcode) ያስገቡ፦";
+    inputEl.value = "";
+    inputEl.style.display = "block";
+    cancelBtn.style.display = "inline-block";
+    modal.style.display = "flex";
+    inputEl.focus();
+
+    okBtn.onclick = function() {
+      var code = inputEl.value.trim();
+      modal.style.display = "none";
+      if (code === "Ess@2026#Admin") {
+        document.querySelectorAll('.teacher-only, .nav-bar button').forEach(function(el) {
+          el.classList.remove('hidden');
+          el.style.display = '';
+        });
+        alert("✅ የመምህር ገጾች በተሳካ ሁኔታ ተከፍተዋል!");
+      } else {
+        alert("❌ የተሳሳተ የይለፍ ቃል! (Wrong Passcode)");
+      }
+    };
+    cancelBtn.onclick = function() { modal.style.display = "none"; };
+  };
+})();
+// ============================================================================
+// NATIONAL EXAM STANDARD ENGINE (Anti-Cheating, Accessibility & QR Result Slip)
+// ============================================================================
+(function() {
+  var tabWarnings = 0;
+  var examActive = false;
+
+  // 1. በፈተና ገጹ ላይ የደህንነት መቆጣጠሪያ እና የድምፅ ማንበቢያ ባር መጨመር
+  window.addEventListener('DOMContentLoaded', function() {
+    var examCard = document.getElementById('examState') || document.querySelector('#studentExamArea');
+    if (examCard) {
+      var proctorBar = document.createElement('div');
+      proctorBar.id = 'nationalProctorBar';
+      proctorBar.style.cssText = 'display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; background:#0f172a; color:#f8fafc; padding:10px 16px; border-radius:10px; margin-bottom:16px; border-left:5px solid #10b981; font-size:13px;';
+      proctorBar.innerHTML = `
+        <div>🛡️ <strong>National AI Proctoring:</strong> <span id="proctorStatus" style="color:#34d399;">Active (Warnings: 0/3)</span></div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" onclick="readExamAloud()" style="background:#0284c7; color:#fff; border:none; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:600; font-size:12.5px;">🔊 በድምፅ አንብብ (Audio)</button>
+          <button type="button" onclick="stopExamAudio()" style="background:#475569; color:#fff; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12.5px;">⏹️ አቁም</button>
+        </div>
+      `;
+      examCard.insertBefore(proctorBar, examCard.firstChild);
+    }
+  });
+
+  // 2. የታብ መቀየር ቁጥጥር (Anti-Cheating Tab-Switch Detection)
+  document.addEventListener('visibilitychange', function() {
+    var examArea = document.getElementById('studentExamArea');
+    var isExamVisible = examArea && !examArea.classList.contains('hidden');
+    if (document.hidden && isExamVisible) {
+      tabWarnings++;
+      var statusEl = document.getElementById('proctorStatus');
+      if (statusEl) {
+        statusEl.style.color = '#f87171';
+        statusEl.textContent = '⚠️ Warning: Tab Switch Detected (' + tabWarnings + '/3)';
+      }
+      if (tabWarnings >= 3) {
+        alert("🚨 ማስጠንቀቂያ! 3 ጊዜ ከፈተናው መስኮት ስለወጡ ፈተናዎ በራሱ ተዘግቷል! (Auto-Submitted due to 3 tab switches)");
+        var submitBtn = document.querySelector('button[onclick*="submit"]');
+        if (submitBtn) submitBtn.click();
+      } else {
+        alert("⚠️ የፈተና ደህንነት ማስጠንቀቂያ (" + tabWarnings + "/3)፦ ከፈተናው ገጽ መውጣት አይፈቀድም! 3 ጊዜ ከወጡ ፈተናዎ በራሱ ይዘጋል።");
+      }
+    }
+  });
+
+  // 3. ኮፒ ማድረግን እና Right-Clickን መከልከል (Anti-Copy Protection)
+  document.addEventListener('contextmenu', function(e) {
+    var examArea = document.getElementById('studentExamArea');
+    if (examArea && !examArea.classList.contains('hidden')) {
+      e.preventDefault();
+    }
+  });
+
+  // 4. ጥያቄዎቹን በድምፅ ማንበቢያ (Text-to-Speech Accessibility)
+  window.readExamAloud = function() {
+    if (!('speechSynthesis' in window)) {
+      alert("ይህ ብራውዘር የድምፅ ንባብን አይደግፍም።");
+      return;
+    }
+    window.speechSynthesis.cancel();
+    var area = document.getElementById('studentExamArea');
+    var textToRead = area ? area.innerText : document.body.innerText;
+    var utterance = new SpeechSynthesisUtterance(textToRead.substring(0, 1500));
+    utterance.rate = 0.95;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  window.stopExamAudio = function() {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  };
+
+  // 5. ጥያቄዎችን ማደባለቅ (Question Shuffling) እና QR Code ያለው የውጤት ሰርተፊኬት መጨመር
+  var originalStartExam = window.startExam;
+  if (typeof originalStartExam === 'function') {
+    window.startExam = function() {
+      originalStartExam.apply(this, arguments);
+      setTimeout(function() {
+        var qContainer = document.getElementById('questionsContainer') || document.getElementById('quizContainer');
+        if (qContainer && qContainer.children.length > 1) {
+          var items = Array.from(qContainer.children);
+          for (var i = items.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            qContainer.appendChild(items[j]);
+          }
+        }
+      }, 150);
+    };
+  }
+
+  // 6. ኦፊሴላዊ QR Code ያለው የውጤት ሰርተፊኬት ማመንጫ
+  window.generateOfficialCertificate = function(studentName, schoolName, scoreText) {
+    var verifyId = "ESS-" + Date.now().toString(36).toUpperCase();
+    var qrData = encodeURIComponent("Verified Result | Name: " + studentName + " | Score: " + scoreText + " | ID: " + verifyId);
+    var qrUrl = "https://qrserver.com" + qrData;
+
+    var certWin = window.open('', '_blank', 'width=750,height=600');
+    certWin.document.write(`
+      <html>
+      <head><title>Official Exam Result Certificate</title></head>
+      <body style="font-family:'Segoe UI',Arial,sans-serif; padding:30px; background:#f1f5f9;">
+        <div style="background:#fff; border:4px double #1e3a8a; border-radius:14px; padding:32px; max-width:650px; margin:auto; text-align:center; box-shadow:0 10px 25px rgba(0,0,0,0.1);">
+          <h2 style="color:#1e3a8a; margin:0;">🇪🇹 ኦፊሴላዊ የፈተና ውጤት ማረጋገጫ ሰርተፊኬት</h2>
+          <p style="color:#475569; font-weight:600; margin:6px 0 20px;">${schoolName || 'Emdibir Secondary School'} &mdash; Digital Examination System</p>
+          <hr style="border:1px solid #cbd5e1; margin-bottom:20px;">
+          <p style="font-size:16px;">ተማሪ / Candidate: <strong style="color:#0f172a; font-size:18px;">${studentName || 'Student'}</strong></p>
+          <p style="font-size:16px;">ያገኙት ውጤት / Official Score: <strong style="color:#059669; font-size:20px;">${scoreText || 'Recorded'}</strong></p>
+          <p style="font-size:13px; color:#64748b;">Verification ID: <strong>${verifyId}</strong> | Tab Warnings: <strong>${tabWarnings}/3</strong></p>
+          <div style="margin:20px 0;">
+            <img src="${qrUrl}" alt="QR Verification Code" style="border:2px solid #cbd5e1; padding:6px; border-radius:8px;">
+            <div style="font-size:11.5px; color:#64748b; margin-top:4px;">Scan QR Code to Verify Authenticity</div>
+          </div>
+          <p style="font-size:12px; color:#94a3b8; margin-top:20px;">System Developed by: Amanuel Mekonnen &bull; 2019 E.C. / 2026</p>
+          <button onclick="window.print()" style="background:#2563eb; color:#fff; border:none; padding:10px 22px; border-radius:8px; font-weight:700; cursor:pointer; margin-top:10px;">🖨️ ሰርተፊኬቱን አትም (Print / Save PDF)</button>
+        </div>
+      </body>
+      </html>
+    `);
+    certWin.document.close();
+  };
+})();
+// ============================================================================
+// STEP 2.5: DIRECT PDF CERTIFICATE DOWNLOAD (የበፊቱን ሳይነካ PDF ማውረጃ)
+// ============================================================================
+window.generateOfficialCertificate = function(studentName, schoolName, scoreText) {
+  var verifyId = "ESS-" + Date.now().toString(36).toUpperCase();
+  var qrData = encodeURIComponent("Verified Result | Name: " + studentName + " | Score: " + scoreText + " | ID: " + verifyId);
+  var qrUrl = "https://qrserver.com" + qrData;
+
+  var certContainer = document.createElement('div');
+  certContainer.style.cssText = 'position:fixed; left:-9999px; top:0; width:750px; background:#ffffff; padding:30px; font-family:"Segoe UI", Arial, sans-serif;';
+  certContainer.innerHTML = `
+    <div style="border: 5px double #1e3a8a; border-radius: 16px; padding: 36px; text-align: center; background: #ffffff;">
+      <div style="background: #1e3a8a; color: #ffffff; display: inline-block; padding: 6px 18px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-bottom: 12px;">
+        OFFICIAL DIGITAL EXAMINATION CERTIFICATE
+      </div>
+      <h2 style="color: #0f172a; margin: 6px 0; font-size: 22px;">🇪🇹 ኦፊሴላዊ የፈተና ውጤት ማረጋገጫ ሰርተፊኬት</h2>
+      <p style="color: #2563eb; font-weight: 700; font-size: 15px; margin: 4px 0 18px;">${schoolName || 'Emdibir Secondary School'} &mdash; Digital Examination Portal</p>
+      <hr style="border: 1px solid #cbd5e1; margin-bottom: 22px;">
+      
+      <p style="font-size: 15px; color: #475569; margin: 6px 0;">ይህ ሰርተፊኬት የተሰጠው / This is to certify that:</p>
+      <h1 style="color: #0f172a; font-size: 26px; margin: 8px 0 16px; text-decoration: underline;">${studentName || 'Candidate Student'}</h1>
+      
+      <div style="background: #f0fdf4; border: 2px solid #86efac; border-radius: 12px; padding: 14px 24px; display: inline-block; margin-bottom: 18px;">
+        <span style="font-size: 15px; color: #166534; font-weight: 600;">ያገኙት ውጤት / Official Score: </span>
+        <strong style="color: #15803d; font-size: 22px;">${scoreText || 'Recorded'}</strong>
+      </div>
+
+      <p style="font-size: 13px; color: #475569; margin: 8px 0;">
+        Verification ID: <strong style="color: #0f172a;">${verifyId}</strong>
+      </p>
+
+      <div style="margin: 20px 0;">
+        <img src="${qrUrl}" crossorigin="anonymous" alt="QR Verification Code" style="width: 125px; height: 125px; border: 2px solid #cbd5e1; padding: 6px; border-radius: 8px;">
+        <div style="font-size: 11px; color: #64748b; margin-top: 5px;">Scan QR Code to Verify Result Authenticity</div>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; margin-top: 28px; padding-top: 14px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+        <span>Date: ${new Date().toLocaleDateString()}</span>
+        <span>System Developed by: <strong>Amanuel Mekonnen</strong></span>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(certContainer);
+
+  var safeFileName = (studentName || 'Student').replace(/[^a-zA-Z0-9_\u1200-\u137F]/g, '_') + '_Certificate.pdf';
+
+  if (typeof html2pdf !== 'undefined') {
+    html2pdf().set({
+      margin: 10,
+      filename: safeFileName,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(certContainer).save().then(function() {
+      document.body.removeChild(certContainer);
+    });
+  } else {
+    document.body.removeChild(certContainer);
+    window.print();
+  }
+};
+// ============================================================================
+// STEP 3: COMPLETE 5-POINT NATIONAL EXAM ENGINE (ALL 5 REQUIREMENTS FIXED)
+// ============================================================================
+(function() {
+  // የትምህርት አይነትን በትክክል የምናነብበት አጋዥ ፈንክሽን
+  function getActiveSubjectName() {
+    var stTitle = document.getElementById('stTitle');
+    if (stTitle && stTitle.textContent.trim()) return stTitle.textContent.trim();
+    var subSel = document.querySelector('#viewUpload select');
+    if (subSel && subSel.value) return subSel.value.trim();
+    return 'General_Subject';
+  }
+
+  document.addEventListener('click', function(e) {
+    var btn = e.target.closest('button');
+    if (!btn) return;
+    var txt = btn.textContent || '';
+
+    // ------------------------------------------------------------------------
+    // ነጥብ 2፡ ውጤት ያየ ተማሪ በዚያው ትምህርት ድጋሚ እንዳይፈተን መቆለፍ (Single Attempt Lock)
+    // ------------------------------------------------------------------------
+    if (txt.includes('Start Exam') || txt.includes('ፈተናውን ጀምር')) {
+      var stRoll = (document.getElementById('stRoll')?.value || '').trim().toUpperCase();
+      var stName = (document.getElementById('stName')?.value || '').trim();
+      var currentSub = getActiveSubjectName();
+
+      if (stRoll && stName) {
+        var lockKey = 'ess_lock_' + currentSub.replace(/\s+/g, '_') + '_' + stRoll;
+        if (localStorage.getItem(lockKey)) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          alert("⛔ ይቅርታ (" + stName + ")! በመለያ ቁጥር (" + stRoll + ") የ[" + currentSub + "] ፈተናን ቀድመው ተፈትነው ውጤት ስላዩ ድጋሚ መፈተን አይችሉም!");
+          return false;
+        }
+        sessionStorage.setItem('active_exam_lock_key', lockKey);
+        sessionStorage.setItem('active_exam_subject', currentSub);
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // ነጥብ 1፣ 2፣ 3 እና 4፡ ተማሪው ፈተናውን ሲያስረክብ (Submit Exam)
+    // ------------------------------------------------------------------------
+    if (txt.includes('Submit Exam') || txt.includes('አስረክብ')) {
+      var lockKey = sessionStorage.getItem('active_exam_lock_key');
+      if (lockKey) {
+        localStorage.setItem(lockKey, new Date().toISOString()); // ድጋሚ እንዳይፈተን መቆለፍ
+      }
+
+      setTimeout(function() {
+        var mainContainer = document.querySelector('.container');
+        if (!mainContainer) return;
+
+        var oldBanner = document.getElementById('studentCertBanner');
+        if (oldBanner) oldBanner.remove();
+
+        var studentName = (document.getElementById('stName')?.value || '').trim() || 'Candidate Student';
+        var studentSec = (document.getElementById('stSec')?.value || '').trim() || 'N/A';
+        var studentRoll = (document.getElementById('stRoll')?.value || '').trim() || 'N/A';
+        var subjectName = sessionStorage.getItem('active_exam_subject') || getActiveSubjectName();
+        var schoolName = (document.querySelector('.school-title h2')?.textContent || '').trim() || 'Emdibir Secondary School';
+
+        var now = new Date();
+        var examDate = now.toLocaleDateString('en-CA'); // YYYY-MM-DD
+        var examTime = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        var examDateTime = examDate + ' | ' + examTime;
+
+        var scoreText = 'Completed';
+        var possibleScore = document.querySelector('#resultState, #examResult, .card');
+        if (possibleScore) {
+          var match = possibleScore.innerText.match(/(\d+\s*\/\s*\d+|\d+%)/);
+          if (match) scoreText = match[0];
+        }
+
+        // ነጥብ 4፡ ውጤቱን በመጀመሪያ የተፈተኑት ቅደም ተከተል (Order)፣ በትምህርት አይነት፣ በቀን እና በሰዓት ለይቶ ማስቀመጥ
+        var historyList = JSON.parse(localStorage.getItem('ess_detailed_results') || '[]');
+        historyList.push({
+          timestamp: now.getTime(),
+          name: studentName,
+          section: studentSec,
+          roll: studentRoll,
+          subject: subjectName,
+          score: scoreText,
+          date: examDate,
+          time: examTime,
+          dateTime: examDateTime
+        });
+        localStorage.setItem('ess_detailed_results', JSON.stringify(historyList));
+
+        // ነጥብ 1 እና 3፡ የተማሪው የግል PDF ማውረጃ እና ለ2ኛው ፈተና ዝግጁ መሆኛ ሳጥን
+        var banner = document.createElement('div');
+        banner.id = 'studentCertBanner';
+        banner.style.cssText = 'background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border: 2px solid #10b981; border-radius: 14px; padding: 24px; margin-top: 20px; text-align: center; box-shadow: 0 8px 20px rgba(16, 185, 129, 0.15);';
+        banner.innerHTML = `
+          <h3 style="margin: 0 0 8px; color: #065f46;">🎓 ፈተናዎ በተሳካ ሁኔታ ተመዝግቧል!</h3>
+          <p style="margin: 0 0 16px; color: #047857; font-size: 14px;">
+            <strong>ተማሪ:</strong> ${studentName} (${studentSec}) | <strong>ትምህርት:</strong> ${subjectName} | <strong>ቀን/ሰዓት:</strong> ${examDateTime}
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;">
+            <button type="button" id="downloadStudentPdfBtn" style="background: linear-gradient(135deg, #059669 0%, #047857 100%); color: #ffffff; border: none; padding: 13px 24px; border-radius: 10px; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 16px rgba(5, 150, 105, 0.35);">
+              📥 የራስዎን PDF ውጤት አውርድ (Download My PDF)
+            </button>
+            <button type="button" id="prepareNextExamBtn" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #ffffff; border: none; padding: 13px 24px; border-radius: 10px; font-weight: 800; font-size: 14px; cursor: pointer; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);">
+              🔄 ለሁለተኛው ፈተና ሲስተሙን አዘጋጅ (Ready for Next Exam)
+            </button>
+          </div>
+        `;
+        mainContainer.appendChild(banner);
+
+        document.getElementById('downloadStudentPdfBtn').onclick = function() {
+          generateCleanStudentPDF({
+            name: studentName,
+            section: studentSec,
+            roll: studentRoll,
+            subject: subjectName,
+            score: scoreText,
+            dateTime: examDateTime,
+            school: schoolName
+          });
+        };
+
+        document.getElementById('prepareNextExamBtn').onclick = function() {
+          sessionStorage.removeItem('active_exam_lock_key');
+          banner.remove();
+          location.reload();
+        };
+      }, 450);
+    }
+
+    // ------------------------------------------------------------------------
+    // ነጥብ 5፡ መምህር ፈተናዎችን በየትምህርት አይነቱ እየቀያየረ ሲያስገባ ሳይደበላለቅ በተራ ዝግጁ ማድረግ
+    // ------------------------------------------------------------------------
+    if (txt.includes('Upload & Publish') || txt.includes('ፈተናውን ወደ ፖርታሉ ጫን')) {
+      setTimeout(function() {
+        var subSelect = document.querySelector('#viewUpload select');
+        var loadedSubject = subSelect ? subSelect.value : 'Subject';
+        var qBox = document.getElementById('upQuestionsText');
+        var fileInput = document.querySelector('#viewUpload input[type="file"]');
+
+        // የቀድሞውን ሳጥን አጽድቶ ለሁለተኛው ትምህርት ፈተና በተራ ዝግጁ ማድረግ
+        if (qBox) qBox.value = '';
+        if (fileInput) fileInput.value = '';
+
+        var uploadCard = document.getElementById('viewUpload');
+        if (uploadCard) {
+          var oldQueueBox = document.getElementById('subjectQueueStatusBox');
+          if (oldQueueBox) oldQueueBox.remove();
+
+          var queueBox = document.createElement('div');
+          queueBox.id = 'subjectQueueStatusBox';
+          queueBox.style.cssText = 'background: #eff6ff; border: 2px solid #2563eb; border-radius: 10px; padding: 14px 18px; margin-top: 16px; color: #1e3a8a; font-size: 14px;';
+          queueBox.innerHTML = `
+            <strong>✅ የ[${loadedSubject}] ፈተና በተራ 1 ተጭኗል!</strong><br>
+            <span style="font-size: 13px; color: #334155;">የዚህ ትምህርት ውጤት ለብቻው ተለይቶ ስለሚቀመጥ፣ ሌላ የትምህርት አይነት መርጠው <strong>ሁለተኛውን ፈተና</strong> አሁኑኑ ማስገባት ይችላሉ (ሲስተሙ በተራ ዝግጁ ሆኖ እየጠበቀ ነው)።</span>
+          `;
+          uploadCard.appendChild(queueBox);
+        }
+      }, 600);
+    }
+
+    // መምህሩ አንዱን ፈተና ሲዘጋ (Close Exam) ሲስተሙን ለቀጣዩ ፈተና ዝግጁ ማድረግ
+    if (txt.includes('Close Exam') || txt.includes('ፈተናውን ዝጋ')) {
+      setTimeout(function() {
+        var uploadCard = document.getElementById('viewUpload');
+        if (uploadCard) {
+          var oldQueueBox = document.getElementById('subjectQueueStatusBox');
+          if (oldQueueBox) oldQueueBox.remove();
+
+          var closedBox = document.createElement('div');
+          closedBox.id = 'subjectQueueStatusBox';
+          closedBox.style.cssText = 'background: #fef3c7; border: 2px solid #f59e0b; border-radius: 10px; padding: 14px 18px; margin-top: 16px; color: #92400e; font-size: 14px;';
+          closedBox.innerHTML = `
+            <strong>🔒 የአሁኑ ፈተና ተዘግቷል፤ የቀድሞ ተፈታኞች ውጤትም በየትምህርት አይነቱ ተለይቶ ተቀምጧል።</strong><br>
+            <span style="font-size: 13px;">ሲስተሙ አሁን <strong>ለቀጣዩ ትምህርት ፈተና</strong> ሙሉ በሙሉ ዝግጁ ሆኖ እየጠበቀ ነው!</span>
+          `;
+          uploadCard.appendChild(closedBox);
+        }
+      }, 400);
+    }
+  }, true);
+
+  // --------------------------------------------------------------------------
+  // ነጥብ 1፡ የተማሪውን ሙሉ ስም፣ ክፍል፣ ትምህርት እና ውጤት ብቻ በቀጥታ PDF ማውረጃ
+  // --------------------------------------------------------------------------
+  window.generateCleanStudentPDF = function(info) {
+    var verifyId = "ESS-" + Date.now().toString(36).toUpperCase();
+    var qrData = encodeURIComponent("Name:" + info.name + "|Sec:" + info.section + "|Sub:" + info.subject + "|Score:" + info.score + "|Date:" + info.dateTime + "|ID:" + verifyId);
+    var qrUrl = "https://qrserver.com" + qrData;
+
+    var pdfBox = document.createElement('div');
+    pdfBox.style.cssText = 'position:fixed; left:-9999px; top:0; width:720px; background:#ffffff; padding:30px; font-family:"Segoe UI", Arial, sans-serif;';
+    pdfBox.innerHTML = `
+      <div style="border: 5px double #1e3a8a; border-radius: 16px; padding: 34px; text-align: center; background: #ffffff;">
+        <div style="background: #1e3a8a; color: #ffffff; display: inline-block; padding: 6px 18px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-bottom: 10px;">
+          OFFICIAL STUDENT EXAMINATION RESULT SLIP
+        </div>
+        <h2 style="color: #0f172a; margin: 6px 0; font-size: 21px;">🇪🇹 ${info.school}</h2>
+        <p style="color: #2563eb; font-weight: 700; font-size: 14px; margin: 2px 0 18px;">የተማሪ የግል የፈተና ውጤት መግለጫ (Official Student Result)</p>
+        <hr style="border: 1px solid #cbd5e1; margin-bottom: 20px;">
+
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px; text-align: left; font-size: 15px;">
+          <tr>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; width: 42%;">ሙሉ ስም (Full Name):</td>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a;">${info.name}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">ክፍል እና ሴክሽን (Grade & Section):</td>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700;">${info.section} (ID: ${info.roll})</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">የትምህርት አይነት (Subject):</td>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; color: #1d4ed8;">${info.subject}</td>
+          </tr>
+          <tr>
+            <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">የተፈተኑበት ቀን እና ሰዓት (Date & Time):</td>
+            <td style="padding: 10px; border: 1px solid #cbd5e1;">${info.dateTime}</td>
+          </tr>
+          <tr>
+            <td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 800; color: #065f46;">ያገኙት ውጤት (Official Score):</td>
+            <td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 900; font-size: 20px; color: #047857;">${info.score}</td>
+          </tr>
+        </table>
+
+        <div style="margin: 16px 0;">
+          <img src="${qrUrl}" crossorigin="anonymous" alt="QR Code" style="width: 115px; height: 115px; border: 2px solid #cbd5e1; padding: 5px; border-radius: 8px;">
+          <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Verification ID: <strong>${verifyId}</strong></div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; margin-top: 22px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+          <span>Authorized Digital Record</span>
+          <span>System Developed by: <strong>Amanuel Mekonnen</strong></span>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(pdfBox);
+
+    var fileName = info.name.replace(/[^a-zA-Z0-9_\u1200-\u137F]/g, '_') + '_' + info.subject.replace(/[^a-zA-Z0-9]/g, '_') + '_Result.pdf';
+
+    if (typeof html2pdf !== 'undefined') {
+      html2pdf().set({
+        margin: 10,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      }).from(pdfBox).save().then(function() {
+        document.body.removeChild(pdfBox);
+      });
+    } else {
+      document.body.removeChild(pdfBox);
+      alert("PDF ቤተ-መጻሕፍት በመጫን ላይ ነው፤ እባክዎ ኢንተርኔትዎን አረጋግጠው ድጋሚ ይጫኑ።");
+    }
+  };
+
+  // --------------------------------------------------------------------------
+  // ነጥብ 4 እና 5፡ በመምህሩ ውጤት ገጽ ላይ በትምህርት አይነት፣ በቀን እና በሰዓት ሳይደበላለቅ የሚቀመጥ መዝገብ
+  // --------------------------------------------------------------------------
+  window.addEventListener('DOMContentLoaded', function() {
+    var resView = document.getElementById('viewResults');
+    if (resView) {
+      var logSection = document.createElement('div');
+      logSection.style.cssText = 'margin-top: 28px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 18px;';
+      logSection.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <h3 style="margin:0; color:#1e3a8a;">📅 በትምህርት አይነት፣ በቀን እና በሰዓት የተለየ የተማሪዎች ውጤት መዝገብ (Non-Mixed Log)</h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <select id="filterDetailedSubject" style="padding:8px 12px; border-radius:8px; border:1px solid #94a3b8; font-weight:600;">
+              <option value="ALL">ሁሉም ትምህርቶች (All Subjects)</option>
+            </select>
+            <input type="date" id="filterDetailedDate" style="padding:7px 12px; border-radius:8px; border:1px solid #94a3b8;">
+            <button type="button" id="resetDetailedFilters" style="background:#64748b; color:#fff; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:600;">ሁሉንም አሳይ</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table id="detailedHistoryTable">
+            <thead>
+              <tr>
+                <th>ተ.ቁ (Order)</th>
+                <th>ተማሪ (Full Name)</th>
+                <th>ክፍል (Section)</th>
+                <th>የትምህርት አይነት (Subject)</th>
+                <th>ውጤት (Score)</th>
+                <th>የተፈተኑበት ቀን እና ሰዓት (Date & Time)</th>
+                <th>የግል PDF</th>
+              </tr>
+            </thead>
+            <tbody id="detailedHistoryBody"></tbody>
+          </table>
+        </div>
+      `;
+      resView.appendChild(logSection);
+
+      function renderDetailedLogs() {
+        var list = JSON.parse(localStorage.getItem('ess_detailed_results') || '[]');
+        // መጀመሪያ የተፈተኑት ተማሪዎች በቅደም ተከተል እንዲቀመጡ
+        list.sort(function(a, b) { return (a.timestamp || 0) - (b.timestamp || 0); });
+
+        var filterSel = document.getElementById('filterDetailedSubject');
+        var filterDate = document.getElementById('filterDetailedDate');
+        var tbody = document.getElementById('detailedHistoryBody');
+        if (!tbody || !filterSel) return;
+
+        var currentSub = filterSel.value;
+        var subjects = Array.from(new Set(list.map(function(item) { return item.subject; })));
+        filterSel.innerHTML = '<option value="ALL">ሁሉም ትምህርቶች (All Subjects)</option>';
+        subjects.forEach(function(sub) {
+          var opt = document.createElement('option');
+          opt.value = sub;
+          opt.textContent = sub;
+          if (sub === currentSub) opt.selected = true;
+          filterSel.appendChild(opt);
+        });
+
+        var selectedSub = filterSel.value;
+        var selectedDate = filterDate ? filterDate.value : '';
+        tbody.innerHTML = '';
+
+        var filtered = list.filter(function(item) {
+          var matchSub = (selectedSub === 'ALL' || item.subject === selectedSub);
+          var matchDate = (!selectedDate || item.date === selectedDate);
+          return matchSub && matchDate;
+        });
+
+        filtered.forEach(function(item, idx) {
+          var tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><strong>#${idx + 1}</strong></td>
+            <td><strong>${item.name}</strong></td>
+            <td>${item.section} (${item.roll})</td>
+            <td><span style="background:#dbeafe; color:#1e40af; padding:3px 8px; border-radius:6px; font-weight:700;">${item.subject}</span></td>
+            <td><strong style="color:#059669;">${item.score}</strong></td>
+            <td>${item.dateTime}</td>
+            <td><button type="button" class="btn-mini-pdf" style="background:#059669; color:#fff; border:none; padding:5px 10px; border-radius:6px; cursor:pointer; font-weight:700;">📥 PDF</button></td>
+          `;
+          tr.querySelector('.btn-mini-pdf').onclick = function() {
+            generateCleanStudentPDF({
+              name: item.name,
+              section: item.section,
+              roll: item.roll,
+              subject: item.subject,
+              score: item.score,
+              dateTime: item.dateTime,
+              school: (document.querySelector('.school-title h2')?.textContent || 'Emdibir Secondary School')
+            });
+          };
+          tbody.appendChild(tr);
+        });
+      }
+
+      document.getElementById('filterDetailedSubject').onchange = renderDetailedLogs;
+      document.getElementById('filterDetailedDate').onchange = renderDetailedLogs;
+      document.getElementById('resetDetailedFilters').onclick = function() {
+        document.getElementById('filterDetailedSubject').value = 'ALL';
+        document.getElementById('filterDetailedDate').value = '';
+        renderDetailedLogs();
+      };
+      setInterval(renderDetailedLogs, 2000);
+      renderDetailedLogs();
+    }
+  });
+})();
+// ============================================================================
+// STEP 4: BULK CERTIFICATE DOWNLOAD BY SUBJECT (ለሁሉም ተማሪዎች በአንዴ በየገጹ PDF)
+// ============================================================================
+window.addEventListener('DOMContentLoaded', function() {
+  var filterSel = document.getElementById('filterDetailedSubject');
+  if (!filterSel || document.getElementById('btnBulkDownloadCerts')) return;
+
+  var bulkBtn = document.createElement('button');
+  bulkBtn.id = 'btnBulkDownloadCerts';
+  bulkBtn.type = 'button';
+  bulkBtn.innerHTML = '📚 የሁሉንም ተማሪዎች ሰርተፊኬት በአንዴ አውርድ (All PDF)';
+  bulkBtn.style.cssText = 'background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 13px; box-shadow: 0 4px 12px rgba(217, 119, 6, 0.3);';
+
+  filterSel.parentNode.appendChild(bulkBtn);
+
+  bulkBtn.onclick = function() {
+    var selectedSub = filterSel.value;
+    var selectedDateEl = document.getElementById('filterDetailedDate');
+    var selectedDate = selectedDateEl ? selectedDateEl.value : '';
+
+    var list = JSON.parse(localStorage.getItem('ess_detailed_results') || '[]');
+    list.sort(function(a, b) { return (a.timestamp || 0) - (b.timestamp || 0); });
+
+    var filtered = list.filter(function(item) {
+      var matchSub = (selectedSub === 'ALL' || item.subject === selectedSub);
+      var matchDate = (!selectedDate || item.date === selectedDate);
+      return matchSub && matchDate;
+    });
+
+    if (filtered.length === 0) {
+      alert("⚠️ በተመረጠው ትምህርት የተፈተነ ተማሪ የለም!");
+      return;
+    }
+
+    if (typeof html2pdf === 'undefined') {
+      alert("PDF ቤተ-መጻሕፍት በመጫን ላይ ነው፤ እባክዎ ጥቂት ሰከንዶች ጠብቀው ድጋሚ ይጫኑ።");
+      return;
+    }
+
+    var schoolName = (document.querySelector('.school-title h2')?.textContent || 'Emdibir Secondary School').trim();
+    var bulkContainer = document.createElement('div');
+    bulkContainer.style.cssText = 'position:fixed; left:-9999px; top:0; width:720px; background:#ffffff; font-family:"Segoe UI", Arial, sans-serif;';
+
+    filtered.forEach(function(info, index) {
+      var verifyId = "ESS-" + (info.timestamp || Date.now()).toString(36).toUpperCase() + "-" + (index + 1);
+      var qrData = encodeURIComponent("Name:" + info.name + "|Sec:" + info.section + "|Sub:" + info.subject + "|Score:" + info.score + "|Date:" + info.dateTime + "|ID:" + verifyId);
+      var qrUrl = "https://qrserver.com" + qrData;
+
+      var pageBreakStyle = (index < filtered.length - 1) ? 'page-break-after: always; break-after: page;' : '';
+
+      var certCard = document.createElement('div');
+      certCard.style.cssText = 'padding: 25px; background: #ffffff; ' + pageBreakStyle;
+      certCard.innerHTML = `
+        <div style="border: 5px double #1e3a8a; border-radius: 16px; padding: 32px; text-align: center; background: #ffffff;">
+          <div style="background: #1e3a8a; color: #ffffff; display: inline-block; padding: 6px 18px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-bottom: 10px;">
+            OFFICIAL STUDENT EXAMINATION RESULT SLIP (#${index + 1})
+          </div>
+          <h2 style="color: #0f172a; margin: 6px 0; font-size: 21px;">🇪🇹 ${schoolName}</h2>
+          <p style="color: #2563eb; font-weight: 700; font-size: 14px; margin: 2px 0 18px;">የተማሪ የግል የፈተና ውጤት መግለጫ (Official Student Result)</p>
+          <hr style="border: 1px solid #cbd5e1; margin-bottom: 18px;">
+
+          <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; text-align: left; font-size: 15px;">
+            <tr>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; width: 42%;">ሙሉ ስም (Full Name):</td>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a;">${info.name}</td>
+            </tr>
+            <tr>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">ክፍል እና ሴክሽን (Grade & Section):</td>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700;">${info.section} (ID: ${info.roll})</td>
+            </tr>
+            <tr>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">የትምህርት አይነት (Subject):</td>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; color: #1d4ed8;">${info.subject}</td>
+            </tr>
+            <tr>
+              <td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">የተፈተኑበት ቀን እና ሰዓት (Date & Time):</td>
+              <td style="padding: 10px; border: 1px solid #cbd5e1;">${info.dateTime}</td>
+            </tr>
+            <tr>
+              <td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 800; color: #065f46;">ያገኙት ውጤት (Official Score):</td>
+              <td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 900; font-size: 20px; color: #047857;">${info.score}</td>
+            </tr>
+          </table>
+
+          <div style="margin: 14px 0;">
+            <img src="${qrUrl}" crossorigin="anonymous" alt="QR Code" style="width: 110px; height: 110px; border: 2px solid #cbd5e1; padding: 5px; border-radius: 8px;">
+            <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Verification ID: <strong>${verifyId}</strong></div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; margin-top: 20px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+            <span>Authorized Digital Record</span>
+            <span>System Developed by: <strong>Amanuel Mekonnen</strong></span>
+          </div>
+        </div>
+      `;
+      bulkContainer.appendChild(certCard);
+    });
+
+    document.body.appendChild(bulkContainer);
+    var subFileName = (selectedSub === 'ALL' ? 'All_Subjects' : selectedSub.replace(/[^a-zA-Z0-9]/g, '_')) + '_All_Certificates.pdf';
+
+    bulkBtn.textContent = '⏳ በማዘጋጀት ላይ (' + filtered.length + ' ሰርተፊኬቶች)...';
+    bulkBtn.disabled = true;
+
+    html2pdf().set({
+      margin: 8,
+      filename: subFileName,
+      image: { type: 'jpeg', quality: 0.96 },
+      html2canvas: { scale: 2, useCORS: true },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(bulkContainer).save().then(function() {
+      document.body.removeChild(bulkContainer);
+      bulkBtn.innerHTML = '📚 የሁሉንም ተማሪዎች ሰርተፊኬት በአንዴ አውርድ (All PDF)';
+      bulkBtn.disabled = false;
+    }).catch(function() {
+      document.body.removeChild(bulkContainer);
+      bulkBtn.innerHTML = '📚 የሁሉንም ተማሪዎች ሰርተፊኬት በአንዴ አውርድ (All PDF)';
+      bulkBtn.disabled = false;
+    });
+  };
+});
+// ============================================================================
+// STEP 5: CLICKABLE PDF BUTTONS ON MAIN RESULTS TABLE & TOP TOOLBAR
+// ============================================================================
+(function() {
+  function injectClickablePdfControls() {
+    // 1. ከ "ቀጥታ አትም (Print)" ቁልፍ ጎን የሚነካ የሁሉም ተማሪዎች PDF ማውረጃ ቁልፍ መጨመር
+    var allButtons = Array.from(document.querySelectorAll('button'));
+    var printBtn = allButtons.find(function(b) { return b.textContent && b.textContent.includes('ቀጥታ አትም'); });
+
+    if (printBtn && !document.getElementById('topBulkPdfBtn')) {
+      var bulkBtn = document.createElement('button');
+      bulkBtn.id = 'topBulkPdfBtn';
+      bulkBtn.type = 'button';
+      bulkBtn.innerHTML = '📥 የሁሉንም ተማሪዎች ሰርተፊኬት አውርድ (All PDF)';
+      bulkBtn.style.cssText = 'background: linear-gradient(135deg, #059669 0%, #047857 100%); color: #ffffff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 700; font-size: 13.5px; cursor: pointer; margin-left: 8px; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.3);';
+
+      bulkBtn.onclick = function() {
+        var resTable = printBtn.closest('.card')?.querySelector('table');
+        if (!resTable) {
+          alert("⚠️ የተማሪዎች ሠንጠረዥ አልተገኘም!");
+          return;
+        }
+        var rows = Array.from(resTable.querySelectorAll('tbody tr'));
+        if (rows.length === 0) rows = Array.from(resTable.querySelectorAll('tr')).slice(1);
+
+        // ባዶ ያልሆኑ የተማሪ ረድፎችን መለየት
+        var validRows = rows.filter(function(r) { return r.cells.length >= 8 && r.cells[4].textContent.trim() !== ''; });
+        if (validRows.length === 0) {
+          alert("⚠️ እስካሁን የተፈተነ ተማሪ የለም! መጀመሪያ ተማሪ ሲፈተን ሰርተፊኬቱ እዚህ ይወርዳል።");
+          return;
+        }
+
+        var schoolName = (document.querySelector('.school-title h2')?.textContent || 'Emdibir Secondary School').trim();
+        var bulkContainer = document.createElement('div');
+        bulkContainer.style.cssText = 'position:fixed; left:-9999px; top:0; width:720px; background:#ffffff; font-family:"Segoe UI", Arial, sans-serif;';
+
+        validRows.forEach(function(row, idx) {
+          var dateVal = row.cells[0]?.textContent.trim() || '';
+          var subVal = row.cells[2]?.textContent.trim() || 'Subject';
+          var secVal = row.cells[3]?.textContent.trim() || '';
+          var nameVal = row.cells[4]?.textContent.trim() || 'Student';
+          var idVal = row.cells[6]?.textContent.trim() || '';
+          var scoreVal = (row.cells[7]?.textContent.trim() || '') + ' (' + (row.cells[8]?.textContent.trim() || '') + ')';
+
+          var verifyId = "ESS-" + Date.now().toString(36).toUpperCase() + "-" + (idx + 1);
+          var qrData = encodeURIComponent("Name:" + nameVal + "|Sec:" + secVal + "|Sub:" + subVal + "|Score:" + scoreVal + "|Date:" + dateVal + "|ID:" + verifyId);
+          var qrUrl = "https://qrserver.com" + qrData;
+          var pageBreak = (idx < validRows.length - 1) ? 'page-break-after: always; break-after: page;' : '';
+
+          var card = document.createElement('div');
+          card.style.cssText = 'padding: 25px; background: #ffffff; ' + pageBreak;
+          card.innerHTML = `
+            <div style="border: 5px double #1e3a8a; border-radius: 16px; padding: 32px; text-align: center; background: #ffffff;">
+              <div style="background: #1e3a8a; color: #ffffff; display: inline-block; padding: 6px 18px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-bottom: 10px;">
+                OFFICIAL STUDENT EXAMINATION CERTIFICATE (#${idx + 1})
+              </div>
+              <h2 style="color: #0f172a; margin: 6px 0; font-size: 21px;">🇪🇹 ${schoolName}</h2>
+              <p style="color: #2563eb; font-weight: 700; font-size: 14px; margin: 2px 0 18px;">የተማሪ የግል የፈተና ውጤት መግለጫ</p>
+              <hr style="border: 1px solid #cbd5e1; margin-bottom: 18px;">
+              <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; text-align: left; font-size: 15px;">
+                <tr><td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700; width: 42%;">ሙሉ ስም (Full Name):</td><td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 800;">${nameVal}</td></tr>
+                <tr><td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">ክፍል እና መለያ (Section & ID):</td><td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700;">${secVal} (${idVal})</td></tr>
+                <tr><td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">የትምህርት አይነት (Subject):</td><td style="padding: 10px; border: 1px solid #cbd5e1; font-weight: 700; color: #1d4ed8;">${subVal}</td></tr>
+                <tr><td style="padding: 10px; border: 1px solid #cbd5e1; background: #f8fafc; font-weight: 700;">ቀን እና ሰዓት (Date & Time):</td><td style="padding: 10px; border: 1px solid #cbd5e1;">${dateVal}</td></tr>
+                <tr><td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 800; color: #065f46;">ያገኙት ውጤት (Score):</td><td style="padding: 12px; border: 1px solid #cbd5e1; background: #ecfdf5; font-weight: 900; font-size: 20px; color: #047857;">${scoreVal}</td></tr>
+              </table>
+              <div style="margin: 14px 0;">
+                <img src="${qrUrl}" crossorigin="anonymous" style="width: 110px; height: 110px; border: 2px solid #cbd5e1; padding: 5px; border-radius: 8px;">
+                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Verification ID: <strong>${verifyId}</strong></div>
+              </div>
+              <div style="display: flex; justify-content: space-between; margin-top: 20px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+                <span>Authorized Digital Record</span>
+                <span>Developed by: <strong>Amanuel Mekonnen</strong></span>
+              </div>
+            </div>
+          `;
+          bulkContainer.appendChild(card);
+        });
+
+        document.body.appendChild(bulkContainer);
+        if (typeof html2pdf !== 'undefined') {
+          html2pdf().set({
+            margin: 8,
+            filename: 'All_Students_Certificates.pdf',
+            image: { type: 'jpeg', quality: 0.96 },
+            html2canvas: { scale: 2, useCORS: true },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+          }).from(bulkContainer).save().then(function() {
+            document.body.removeChild(bulkContainer);
+          });
+        }
+      };
+
+      printBtn.parentNode.appendChild(bulkBtn);
+    }
+
+    // 2. በዋናው የተማሪዎች ዝርዝር ሠንጠረዥ ላይ ለእያንዳንዱ ተማሪ የሚነካ "📥 PDF" አዝራር መጨመር
+    var resCard = printBtn ? printBtn.closest('.card') : null;
+    var mainTable = resCard ? resCard.querySelector('table') : null;
+    if (mainTable) {
+      var rows = Array.from(mainTable.querySelectorAll('tbody tr'));
+      if (rows.length === 0) rows = Array.from(mainTable.querySelectorAll('tr')).slice(1);
+
+      rows.forEach(function(row) {
+        if (row.cells.length < 9 || row.querySelector('.row-pdf-btn')) return;
+        var lastCell = row.cells[9] || row.insertCell(9);
+        lastCell.innerHTML = '';
+
+        var rowBtn = document.createElement('button');
+        rowBtn.type = 'button';
+        rowBtn.className = 'row-pdf-btn';
+        rowBtn.innerHTML = '📥 PDF';
+        rowBtn.style.cssText = 'background: #059669; color: #ffffff; border: none; padding: 5px 10px; border-radius: 6px; font-weight: 700; font-size: 12px; cursor: pointer;';
+
+        rowBtn.onclick = function() {
+          if (typeof window.generateCleanStudentPDF === 'function') {
+            window.generateCleanStudentPDF({
+              dateTime: row.cells[0]?.textContent.trim() || '',
+              school: row.cells[1]?.textContent.trim() || 'Emdibir Secondary School',
+              subject: row.cells[2]?.textContent.trim() || 'Subject',
+              section: row.cells[3]?.textContent.trim() || '',
+              name: row.cells[4]?.textContent.trim() || 'Student',
+              roll: row.cells[6]?.textContent.trim() || '',
+              score: (row.cells[7]?.textContent.trim() || '') + ' (' + (row.cells[8]?.textContent.trim() || '') + ')'
+            });
+          }
+        };
+        lastCell.appendChild(rowBtn);
+      });
+    }
+  }
+
+  setInterval(injectClickablePdfControls, 1500);
+})();
+// ============================================================================
+// STEP 7: MASKED PASSWORDS & MODERN TEACHER LOGIN MODAL (FIXED)
+// ============================================================================
+window.addEventListener('DOMContentLoaded', function() {
+  var savedCreds = JSON.parse(localStorage.getItem('ess_custom_credentials') || '{}');
+  if (savedCreds.stuUser && savedCreds.stuPass && typeof STUDENT_ACCOUNTS !== 'undefined') {
+    STUDENT_ACCOUNTS[savedCreds.stuUser] = savedCreds.stuPass;
+  }
+
+  // 1. ዘመናዊውን የመምህር መግቢያ ሳጥን (Custom Modal) መልሶ ማስነሳት + አዲሱን Passcode እንዲያነብ ማድረግ
+  window.unlockTeacherMenu = function() {
+    var activePass = (JSON.parse(localStorage.getItem('ess_custom_credentials') || '{}').adminPass) || "Ess@2026#Admin";
+    var modal = document.getElementById('sebCustomModal');
+    var msgEl = document.getElementById('sebModalMsg');
+    var inputEl = document.getElementById('sebModalInput');
+    var okBtn = document.getElementById('sebModalOk');
+    var cancelBtn = document.getElementById('sebModalCancel');
+
+    if (modal && inputEl && okBtn) {
+      document.getElementById('sebModalTitle').textContent = "🔒 የመምህር መግቢያ (Teacher Passcode)";
+      msgEl.textContent = "የመምህር ገጾችን ለመክፈት የይለፍ ቃል (Passcode) ያስገቡ፦";
+      inputEl.type = "password";
+      inputEl.value = "";
+      inputEl.style.display = "block";
+      if (cancelBtn) cancelBtn.style.display = "inline-block";
+      modal.style.display = "flex";
+      inputEl.focus();
+
+      okBtn.onclick = function() {
+        var code = inputEl.value.trim();
+        modal.style.display = "none";
+        if (code === activePass) {
+          document.querySelectorAll('.teacher-only, .nav-bar button').forEach(function(el) {
+            el.classList.remove('hidden');
+            el.style.display = '';
+          });
+          alert("✅ የመምህር ገጾች በተሳካ ሁኔታ ተከፍተዋል!");
+        } else {
+          alert("❌ የተሳሳተ የይለፍ ቃል! (Wrong Passcode)");
+        }
+      };
+      if (cancelBtn) cancelBtn.onclick = function() { modal.style.display = "none"; };
+    }
+  };
+
+  // 2. በነባሩ ሰማያዊ ሳጥን ውስጥ የተደበቁ (Masked ••••) የPassword ሳጥኖችን ማስገባት
+  var yearInput = document.getElementById('editSchoolYear');
+  if (yearInput && !document.getElementById('customCredsRow')) {
+    var credRow = document.createElement('div');
+    credRow.id = 'customCredsRow';
+    credRow.className = 'grid-3';
+    credRow.style.marginTop = '12px';
+    credRow.innerHTML = `
+      <div>
+        <label>የተማሪ መግቢያ (Student Username)</label>
+        <input type="text" id="editStuUser" placeholder="አዲስ Username (ነባሩ: student)">
+      </div>
+      <div>
+        <label>የተማሪ ይለፍ ቃል (Student Password)</label>
+        <input type="password" id="editStuPass" placeholder="••••••••">
+      </div>
+      <div>
+        <label>የመምህር ይለፍ ቃል (Teacher Passcode)</label>
+        <input type="password" id="editAdminPass" placeholder="••••••••">
+      </div>
+    `;
+    yearInput.closest('.grid-3').parentNode.appendChild(credRow);
+  }
+
+  // 3. ሰማያዊው "Save Header/Footer" ቁልፍ ሲጫን ስሙን፣ ዓ.ምን እና አዲስ የተጻፉ Passwordsን ብቻ እንዲያስቀምጥ
+  var origUpdate = window.updateSchoolOnly;
+  window.updateSchoolOnly = function() {
+    var current = JSON.parse(localStorage.getItem('ess_custom_credentials') || '{}');
+    var u = (document.getElementById('editStuUser')?.value || '').trim() || current.stuUser || 'student';
+    var p = (document.getElementById('editStuPass')?.value || '').trim() || current.stuPass || '1234';
+    var a = (document.getElementById('editAdminPass')?.value || '').trim() || current.adminPass || 'Ess@2026#Admin';
+
+    localStorage.setItem('ess_custom_credentials', JSON.stringify({ stuUser: u, stuPass: p, adminPass: a }));
+    if (typeof STUDENT_ACCOUNTS !== 'undefined') STUDENT_ACCOUNTS[u] = p;
+
+    // ከተቀመጠ በኋላ የPassword ሳጥኖቹን መልሶ ማጽዳት (እንዳይታዩ)
+    if (document.getElementById('editStuPass')) document.getElementById('editStuPass').value = '';
+    if (document.getElementById('editAdminPass')) document.getElementById('editAdminPass').value = '';
+
+    if (typeof origUpdate === 'function') {
+      origUpdate();
+    } else {
+      alert("✅ የትምህርት ቤቱ ስም፣ ዓመተ ምህረት እና Passwords ተቀይረዋል!");
+    }
+  };
+});
+
+</script>
+<script>// ============================================================================
+// STEP 8: MULTI-TENANT INSTITUTION GATEWAY (እያንዳንዱ ትምህርት ቤት የራሱን ብቻ እንዲያይ)
+// ============================================================================
+(function() {
+  var gatewayHTML = `
+    <div id="institutionGatewayOverlay" style="position:fixed; inset:0; background:linear-gradient(135deg, #091124 0%, #1e3a8a 100%); z-index:99998; display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto;">
+      <div style="background:#ffffff; max-width:500px; width:100%; border-radius:18px; padding:30px; box-shadow:0 25px 50px rgba(0,0,0,0.45); border-top:6px solid #f59e0b;">
+        <div style="text-align:center; margin-bottom:20px;">
+          <span style="background:#dbeafe; color:#1e40af; font-weight:800; font-size:12px; padding:5px 14px; border-radius:20px;">🇪🇹 NATIONAL MULTI-SCHOOL EXAM SYSTEM</span>
+          <h2 style="margin:10px 0 6px; color:#0f172a; font-size:21px;">🏫 ወደ ትምህርት ቤትዎ / ተቋምዎ ይግቡ</h2>
+          <p style="margin:0; color:#475569; font-size:13.5px;">የሌላ ትምህርት ቤት መረጃ እንዳይደበላለቅ በቅድሚያ የትምህርት ቤትዎን ልዩ ኮድ ያስገቡ ወይም አዲስ ተቋም ይመዝግቡ።</p>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-bottom:18px; background:#f1f5f9; padding:5px; border-radius:10px;">
+          <button type="button" id="tabEnterSchool" style="flex:1; padding:9px; border:none; border-radius:8px; background:#2563eb; color:#fff; font-weight:700; cursor:pointer;">🔑 ነባር ትምህርት ቤት (Enter)</button>
+          <button type="button" id="tabRegSchool" style="flex:1; padding:9px; border:none; border-radius:8px; background:transparent; color:#334155; font-weight:700; cursor:pointer;">➕ አዲስ ትምህርት ቤት መዝግብ</button>
+        </div>
+
+        <!-- 1. በነባር ትምህርት ቤት ኮድ መግቢያ -->
+        <div id="enterSchoolForm">
+          <label style="font-weight:700; color:#1e293b; display:block; margin-bottom:6px;">የትምህርት ቤት ልዩ ኮድ (School Access Code) *</label>
+          <input type="text" id="loginSchoolCode" placeholder="ለምሳሌ: ESS2019" style="width:100%; padding:12px; border:2px solid #cbd5e1; border-radius:10px; font-size:16px; font-weight:700; text-transform:uppercase; margin-bottom:16px;">
+          <button type="button" id="btnEnterSchool" style="width:100%; background:linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color:#fff; border:none; padding:13px; border-radius:10px; font-weight:800; font-size:15px; cursor:pointer;">
+            ወደ ትምህርት ቤቴ ፖርታል ግባ ➔
+          </button>
+        </div>
+
+        <!-- 2. አዲስ ትምህርት ቤት መመዝገቢያ -->
+        <div id="regSchoolForm" style="display:none;">
+          <label style="font-weight:700; font-size:13px;">የትምህርት ቤቱ / ተቋሙ ሙሉ ስም *</label>
+          <input type="text" id="regSchoolName" placeholder="ለምሳሌ: ሶዶ 2ኛ ደረጃ ትምህርት ቤት" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:8px; margin:4px 0 10px;">
+          
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+            <div>
+              <label style="font-weight:700; font-size:13px;">ልዩ የትምህርት ቤት ኮድ *</label>
+              <input type="text" id="regSchoolCode" placeholder="ለምሳሌ: SODO2019" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:8px; text-transform:uppercase;">
+            </div>
+            <div>
+              <label style="font-weight:700; font-size:13px;">ዓመተ ምህረት (Year) *</label>
+              <input type="text" id="regSchoolYear" value="2019 E.C. / 2026" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:8px;">
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+            <div>
+              <label style="font-weight:700; font-size:13px;">የመምህር Passcode *</label>
+              <input type="password" id="regAdminPass" placeholder="ለመምህር ሚስጥር ቁጥር" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:8px;">
+            </div>
+            <div>
+              <label style="font-weight:700; font-size:13px;">የተማሪ መግቢያ Password *</label>
+              <input type="password" id="regStuPass" placeholder="ለተማሪዎች (ለምሳሌ: 1234)" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:8px;">
+            </div>
+          </div>
+
+          <button type="button" id="btnRegisterSchool" style="width:100%; background:linear-gradient(135deg, #059669 0%, #047857 100%); color:#fff; border:none; padding:13px; border-radius:10px; font-weight:800; font-size:15px; cursor:pointer;">
+            ✅ ትምህርት ቤቱን መዝግብና ክፈት
+          </button>
+        </div>
+
+        <p style="text-align:center; font-size:11.5px; color:#94a3b8; margin:16px 0 0;">Developed by: <strong>Amanuel Mekonnen</strong> &bull; Isolated Multi-School Architecture</p>
+      </div>
+    </div>
+  `;
+
+  window.addEventListener('DOMContentLoaded', function() {
+    document.body.insertAdjacentHTML('beforeend', gatewayHTML);
+
+    var overlay = document.getElementById('institutionGatewayOverlay');
+    var tabEnter = document.getElementById('tabEnterSchool');
+    var tabReg = document.getElementById('tabRegSchool');
+    var formEnter = document.getElementById('enterSchoolForm');
+    var formReg = document.getElementById('regSchoolForm');
+
+    tabEnter.onclick = function() {
+      tabEnter.style.background = '#2563eb'; tabEnter.style.color = '#fff';
+      tabReg.style.background = 'transparent'; tabReg.style.color = '#334155';
+      formEnter.style.display = 'block'; formReg.style.display = 'none';
+    };
+
+    tabReg.onclick = function() {
+      tabReg.style.background = '#059669'; tabReg.style.color = '#fff';
+      tabEnter.style.background = 'transparent'; tabEnter.style.color = '#334155';
+      formReg.style.display = 'block'; formEnter.style.display = 'none';
+    };
+
+    function activateSchoolSession(school) {
+      sessionStorage.setItem('active_school_code', school.school_code);
+      window.CURRENT_SCHOOL_CODE = school.school_code;
+
+      // ገጹን ሙሉ በሙሉ ወደ ተመረጠው ትምህርት ቤት ብቻ መቀየር
+      if (typeof applySchoolBranding === 'function') {
+        applySchoolBranding(school.school_name, school.logo_code, school.academic_year);
+      }
+      localStorage.setItem('ess_custom_credentials', JSON.stringify({
+        stuUser: school.student_username || 'student',
+        stuPass: school.student_password || '1234',
+        adminPass: school.admin_passcode || 'Ess@2026#Admin'
+      }));
+      if (typeof STUDENT_ACCOUNTS !== 'undefined') {
+        STUDENT_ACCOUNTS[school.student_username || 'student'] = school.student_password || '1234';
+      }
+
+      // የትምህርት ቤት መቀየሪያ ቁልፍ ከላይ ማሳየት
+            // የትምህርት ቤት መቀየሪያ ቁልፍ ከላይ በቀኝ ጠርዝ (ከመምህር ቁልፍ ጎን) ማሳየት
+      var teacherBtn = document.querySelector('button[onclick*="unlockTeacherMenu"]');
+      var topRightArea = teacherBtn ? teacherBtn.parentNode : document.querySelector('.top-header, header, .main-content');
+      if (topRightArea && !document.getElementById('switchSchoolBtn')) {
+        var swBtn = document.createElement('button');
+        swBtn.id = 'switchSchoolBtn';
+        swBtn.type = 'button';
+        swBtn.innerHTML = '🏫 ' + school.school_code + ' (ቀይር)';
+        swBtn.style.cssText = 'background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color:#fff; border:none; padding:8px 14px; border-radius:8px; font-weight:700; cursor:pointer; font-size:12.5px; margin-right:8px; box-shadow: 0 3px 10px rgba(2,132,199,0.25);';
+        swBtn.onclick = function() {
+          sessionStorage.removeItem('active_school_code');
+          location.reload();
+        };
+        if (teacherBtn) {
+          topRightArea.insertBefore(swBtn, teacherBtn);
+        } else {
+          topRightArea.appendChild(swBtn);
+        }
+      }
+
+
+      overlay.style.display = 'none';
+    }
+
+    // ነባር ትምህርት ቤት መግቢያ
+    document.getElementById('btnEnterSchool').onclick = function() {
+      var code = document.getElementById('loginSchoolCode').value.trim().toUpperCase();
+      if (!code) { alert("እባክዎ የትምህርት ቤት ኮድ ያስገቡ!"); return; }
+
+      fetch('/api/institution/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'enter', school_code: code })
+      }).then(r => r.json()).then(res => {
+        if (res.status === 'ok') {
+          activateSchoolSession(res.school);
+        } else {
+          alert(res.error || "የትምህርት ቤት ኮዱ አልተገኘም!");
+        }
+      }).catch(() => alert("ሰርቨሩ አልተነሳም! እባክዎ ሰርቨሩ መስራቱን ያረጋግጡ።"));
+    };
+
+    // አዲስ ትምህርት ቤት መመዝገቢያ
+    document.getElementById('btnRegisterSchool').onclick = function() {
+      var sName = document.getElementById('regSchoolName').value.trim();
+      var sCode = document.getElementById('regSchoolCode').value.trim().toUpperCase();
+      var sYear = document.getElementById('regSchoolYear').value.trim();
+      var aPass = document.getElementById('regAdminPass').value.trim() || 'Ess@2026#Admin';
+      var stPass = document.getElementById('regStuPass').value.trim() || '1234';
+
+      if (!sName || !sCode) { alert("እባክዎ የትምህርት ቤቱን ስም እና ልዩ ኮድ ያስገቡ!"); return; }
+
+      fetch('/api/institution/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'register',
+          school_name: sName,
+          school_code: sCode,
+          logo_code: sCode.substring(0, 4),
+          academic_year: sYear,
+          admin_passcode: aPass,
+          student_username: 'student',
+          student_password: stPass
+        })
+      }).then(r => r.json()).then(res => {
+        if (res.status === 'ok') {
+          alert("✅ [" + sName + "] በኮድ [" + sCode + "] ተመዝግቧል! የሌላ ትምህርት ቤት መረጃ አይደበላለቅም።");
+          activateSchoolSession(res.school);
+        } else {
+          alert(res.error || "ምዝገባው አልተሳካም!");
+        }
+      });
+    };
+  });
+})();
+</script>
+<!-- በሁለተኛው ምስል ላይ ያለው ግርጌ (Footer) -->
+<!-- እጅግ ማራኪ እና ዘመናዊ Footer -->
+<footer style="background: linear-gradient(90deg, #091124 0%, #1e3a8a 50%, #091124 100%); color: #ffffff; padding: 22px 28px; text-align: center; margin-top: auto; border-top: 3px solid #38bdf8; box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.22);">
+  <div style="display: inline-block; background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.4); color: #7dd3fc; font-weight: 700; font-size: 12.5px; padding: 4px 14px; border-radius: 20px; margin-bottom: 8px; letter-spacing: 0.6px;">
+    🛡️ © Copyright &amp; System Ownership
+  </div>
+  <div style="font-size: 14.5px; font-weight: 700; color: #f8fafc; letter-spacing: 0.3px;">
+    2019 E.C. / 2026 እምድብር 2ኛ ደረጃ ትምህርት ቤት (Emdibir Secondary School)
+  </div>
+  <div style="font-size: 13.5px; color: #cbd5e1; margin-top: 6px;">
+    Designed &amp; Developed by: <span style="background: linear-gradient(90deg, #fbbf24, #f59e0b); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 800; font-size: 14.5px;">Amanuel Mekonnen</span> &mdash; All Rights Reserved.
+  </div>
+</footer>
+
+
+</body>
+</html>
