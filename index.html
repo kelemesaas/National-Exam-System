@@ -424,6 +424,50 @@
           <div><label>ክፍል እና ሴክሽን (Grade & Section) *</label><input type="text" id="stSec" placeholder="10A"></div>
           <div><label>መለያ ቁጥር (Roll No / ID) *</label><input type="text" id="stRoll"></div>
         </div>
+        <!-- 🇪🇹 የሀገር አቀፍ ተማሪ ማንነት መረጃ መሙያ (Direct HTML) -->
+<div id="nationalCandidateBioBox" style="margin:16px 0 18px; padding:16px; background:linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%); border:1.5px solid #93c5fd; border-radius:14px;">
+  <div style="font-weight:900; color:#1e3a8a; font-size:14px; margin-bottom:10px;">🇪🇹 የሀገር አቀፍ ተማሪ ማንነት መረጃ መሙያ (National Candidate Identity Form)</div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:10px;">
+    <div>
+      <label style="font-weight:700; font-size:12px;">ብሔራዊ መታወቂያ (Fayda FAN / EMIS ID) *</label>
+      <input type="text" id="candNationalId" placeholder="ለምሳሌ: FAN-90218472" style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:4px;">
+    </div>
+    <div>
+      <label style="font-weight:700; font-size:12px;">የእናት ሙሉ ስም (Mother's Full Name) *</label>
+      <input type="text" id="candMotherName" placeholder="ለምሳሌ: አበበች ካሳ" style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:4px;">
+    </div>
+    <div>
+      <label style="font-weight:700; font-size:12px;">ዕድሜ (Age) *</label>
+      <input type="number" id="candAge" min="10" max="60" placeholder="18" style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:4px;">
+    </div>
+  </div>
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:10px;">
+    <div>
+      <label style="font-weight:700; font-size:12px;">የትምህርት ዘርፍ (Stream) *</label>
+      <select id="candStream" style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; background:#fff; margin-top:4px;">
+        <option value="Natural Science">Natural Science (ተፈጥሮ ሳይንስ)</option>
+        <option value="Social Science">Social Science (ማህበራዊ ሳይንስ)</option>
+        <option value="General Education">General Education (አጠቃላይ)</option>
+      </select>
+    </div>
+    <div>
+      <label style="font-weight:700; font-size:12px;">ክልል እና ዞን (Region & Zone) *</label>
+      <input type="text" id="candRegionZone" placeholder="ማዕከላዊ ኢትዮጵያ / ጉራጌ ዞን" style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:4px;">
+    </div>
+    <div>
+      <label style="font-weight:700; font-size:12px;">ስልክ ቁጥር (Candidate / Parent Phone)</label>
+      <input type="tel" id="candPhone" placeholder="09..." style="width:100%; padding:9px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:4px;">
+    </div>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-top:8px;">
+    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; color:#1e40af; cursor:pointer;">
+      <input type="checkbox" id="specialNeedsTimeCheck"> ♿ ልዩ ፍላጎት / የአካል ጉዳት ድጋፍ (+50% ተጨማሪ ሰዓት)
+    </label>
+    <button type="button" onclick="downloadConsolidatedNationalCertificate()" style="background:#b45309; color:#fff; border:none; padding:9px 14px; border-radius:8px; font-weight:800; font-size:12px; cursor:pointer;">
+      📜 የሁሉንም ትምህርቶች አጠቃላይ ሰርተፊኬት (Consolidated QR PDF)
+    </button>
+  </div>
+</div>
         <button class="btn btn-green" onclick="startExam()">ፈተናውን ጀምር (Start Exam)</button>
       </div>
     </div>
