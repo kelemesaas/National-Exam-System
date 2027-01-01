@@ -2903,6 +2903,54 @@ window.addEventListener('DOMContentLoaded', function() {
   });
 })();
 </script>
+<script>
+// ============================================================================
+// KIOSK FULL-SCREEN LOCKDOWN & BROWSER BACK/FORWARD BLOCKER
+// ============================================================================
+(function() {
+  // 1. የብራውዘር Back እና Forward ቁልፎችን ሙሉ በሙሉ Inactive ማድረግ (History Trap)
+  function lockBrowserNavigation() {
+    window.history.pushState({ examLock: true }, "", window.location.href);
+    window.addEventListener("popstate", function() {
+      window.history.pushState({ examLock: true }, "", window.location.href);
+      var ev = document.getElementById("viewExam");
+      if (ev && !ev.classList.contains("hidden") && ev.style.display !== "none") {
+        alert("🚫 በፈተና ወቅት የብራውዘር Back / Forward ቁልፎችን መጠቀም ተከልክሏል!");
+      }
+    });
+  }
+  lockBrowserNavigation();
+
+  // 2. ፈተና ሲጀመር URL Bar, Tabs እና Title Bar እንዲደበቁ ወደ Full-Screen Kiosk Mode ማስገባት
+  function enterFullScreenKiosk() {
+    var el = document.documentElement;
+    if (!document.fullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen().catch(function(){});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else if (el.msRequestFullscreen) el.msRequestFullscreen();
+    }
+  }
+
+  document.addEventListener("click", function(e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var txt = (btn.textContent || "").toLowerCase();
+    // ተማሪው ወደ ፈተና ሲገባ ወይም ፈተና ሲጀምር Full-Screen ይሆናል
+    if (txt.includes("login to exam") || txt.includes("start") || txt.includes("ፈተናውን ጀምር")) {
+      enterFullScreenKiosk();
+      lockBrowserNavigation();
+    }
+  });
+
+  // 3. በፈተና ወቅት ተማሪው ESC ተጭኖ ከFull-Screen ቢወጣ ድጋሚ እንዲመለስ ማድረግ
+  document.addEventListener("fullscreenchange", function() {
+    var ev = document.getElementById("viewExam");
+    if (!document.fullscreenElement && ev && !ev.classList.contains("hidden") && ev.style.display !== "none") {
+      setTimeout(enterFullScreenKiosk, 500);
+    }
+  });
+})();
+</script>
 
 <!-- በሁለተኛው ምስል ላይ ያለው ግርጌ (Footer) -->
 <!-- እጅግ ማራኪ እና ዘመናዊ Footer -->
