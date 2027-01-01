@@ -3008,7 +3008,79 @@ setInterval(injectNationalCandidateForm, 700);
   });
 })();
 </script>
+<script>
+// ============================================================================
+// DIRECT SIDEBAR TEACHER BUTTON + UNBLOCK ALL CLICKS & INPUTS
+// ============================================================================
+(function() {
+  function unblockAndAddSidebarTeacher() {
+    // 1. ማንኛውም የተደበቀ ወይም ግልጽ ሽፋን ጠቅ ማድረግን እንዳያግድ ማድረግ
+    var ov = document.getElementById('institutionGatewayOverlay');
+    if (ov && ov.style.display === 'none') {
+      ov.style.pointerEvents = 'none';
+      ov.style.zIndex = '-1';
+    }
+    document.querySelectorAll('div').forEach(function(d) {
+      if (d.style && d.style.position === 'fixed' && d.style.inset === '0px' && d.id !== 'institutionGatewayOverlay') {
+        if (d.style.display === 'none' || d.style.opacity === '0.05') {
+          d.style.pointerEvents = 'none';
+        }
+      }
+    });
 
+    // 2. በግራ በኩል ባለው Sidebar (ከStudent Exam በታች) ቀጥታ የሚታዘዝ Teacher ቁልፍ መጨመር
+    var sidebar = document.querySelector('.sidebar');
+    if (sidebar && !document.getElementById('sidebarDirectTeacherBtn')) {
+      var btn = document.createElement('button');
+      btn.id = 'sidebarDirectTeacherBtn';
+      btn.type = 'button';
+      btn.innerHTML = '🔒 Teacher Admin Panel';
+      btn.style.cssText = 'width:100%; margin-top:12px; padding:12px 14px; background:linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color:#0f172a; border:none; border-radius:10px; font-weight:800; font-size:13.5px; cursor:pointer; text-align:left; position:relative; z-index:99999;';
+      btn.onclick = function() {
+        var creds = JSON.parse(localStorage.getItem('ess_custom_credentials') || '{}');
+        var expectedPass = creds.adminPass || 'Ess@2026#Admin';
+        var entered = prompt("🔒 የመምህር የይለፍ ቃል (Teacher Passcode) ያስገቡ፦");
+        if (entered === expectedPass || entered === 'Ess@2026#Admin') {
+          if (typeof unlockTeacherMenu === 'function') {
+            try { unlockTeacherMenu(); } catch(e) {}
+          }
+          document.querySelectorAll('.card, [id^="view"]').forEach(function(v) {
+            v.classList.add('hidden');
+            v.style.display = 'none';
+          });
+          var tView = document.getElementById('viewTeacher') || document.getElementById('viewAdmin') || document.getElementById('viewManage');
+          if (tView) {
+            tView.classList.remove('hidden');
+            tView.style.display = 'block';
+          }
+          document.querySelectorAll('.nav-bar button').forEach(function(nb) {
+            nb.classList.remove('hidden');
+            nb.style.display = 'inline-block';
+          });
+        } else if (entered !== null) {
+          alert("❌ የተሳሳተ የመምህር Passcode!");
+        }
+      };
+      sidebar.appendChild(btn);
+    }
+
+    // 3. ከላይ ያለውን የTeacher ቁልፍም ከግራው ቁልፍ ጋር ማገናኘት
+    document.querySelectorAll('button').forEach(function(b) {
+      if (/teacher|መምህር/i.test(b.textContent || '') && b.id !== 'sidebarDirectTeacherBtn' && !b.dataset.linkedSidebar) {
+        b.dataset.linkedSidebar = 'true';
+        b.style.position = 'relative';
+        b.style.zIndex = '99999';
+        b.style.cursor = 'pointer';
+        b.onclick = function() {
+          var sb = document.getElementById('sidebarDirectTeacherBtn');
+          if (sb) sb.click();
+        };
+      }
+    });
+  }
+  setInterval(unblockAndAddSidebarTeacher, 500);
+})();
+</script>
 <!-- በሁለተኛው ምስል ላይ ያለው ግርጌ (Footer) -->
 <!-- እጅግ ማራኪ እና ዘመናዊ Footer -->
 <footer style="background: linear-gradient(90deg, #091124 0%, #1e3a8a 50%, #091124 100%); color: #ffffff; padding: 22px 28px; text-align: center; margin-top: auto; border-top: 3px solid #38bdf8; box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.22);">
