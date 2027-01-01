@@ -2437,7 +2437,7 @@ window.addEventListener('DOMContentLoaded', function() {
         saveCandidateBio();
       }, true);
     }
-
+setInterval(injectNationalCandidateForm, 700);
     function saveCandidateBio() {
       var bio = {
         fullName: (document.getElementById('stuFullName')?.value || '').trim(),
